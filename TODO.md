@@ -89,10 +89,10 @@
   - 源码位置：`frameworks/base/services/core/java/com/android/server/display/WifiDisplayController.java`；
   - **死锁链**：开机阶段未打开投射页（`mScanRequested == false`）时，`retrieveWifiP2pManagerAndChannel()` 在开头因 `!mScanRequested` 直接 `return`，导致连轻量的 `mWifiP2pManager` 句柄都未获取；上层 `updateWfdEnableState()` 判空直接报错退出，跳过设置 `mWfdInfoSetOnChannelReady = true`；后续打开投射页时 `updateScanState()` 要求 `mWfdEnabled || mWfdInfoSetOnChannelReady`，两者均为 `false`，永远不启动扫描。
   - **二次进入隐患**：`requestStopScan()` 在退出投射页销毁 `mWifiP2pChannel` 后未重置 `mWfdEnabled` / `mWfdInfoSetOnChannelReady`，下次重进投射页重建通道时不会重新下发 `setWfdInfo(enabled=true)`。
-- **待合入修复项（接入 `scripts/adapt_fairlady_pixelos17.sh` 作为 `[3.8/5]` 幂等补丁）**：
-  - [ ] **修复 1（解除开机死锁）**：在 `WifiDisplayController.java` 的 `retrieveWifiP2pManagerAndChannel()` 中，将获取 `mWifiP2pManager` 的代码块移到 `if (!mScanRequested || mWifiP2pChannel != null) return;` **之前**（保留 P2P Channel 懒加载省电逻辑，同时确保开机阶段正常置位 `mWfdInfoSetOnChannelReady = true`）。
-  - [ ] **修复 2（闭环二次进入）**：在 `requestStopScan()` 调用 `destroyWifiP2pChannel()` 后补入状态复位（`if (mWfdEnabled) { mWfdEnabled = false; mWfdInfoSetOnChannelReady = true; }`）。
-  - [ ] **属性兜底（可选）**：在 `device/oneplus/sm8850-common/properties/system_ext.prop` 追加 `persist.debug.wfd.enable=1`。
+- **待合入修复项（已合入 `scripts/adapt_fairlady_pixelos17.sh` 的 `[3.8/5]` 幂等补丁，编译 v3 时自动生效）**：
+  - [x] **修复 1（解除开机死锁）**：在 `WifiDisplayController.java` 的 `retrieveWifiP2pManagerAndChannel()` 中，将获取 `mWifiP2pManager` 的代码块移到 `if (!mScanRequested || mWifiP2pChannel != null) return;` **之前**（保留 P2P Channel 懒加载省电逻辑，同时确保开机阶段正常置位 `mWfdInfoSetOnChannelReady = true`）。
+  - [x] **修复 2（闭环二次进入）**：在 `requestStopScan()` 调用 `destroyWifiP2pChannel()` 后补入状态复位（`if (mWfdEnabled) { mWfdEnabled = false; mWfdInfoSetOnChannelReady = true; }`）。
+  - [x] **属性兜底（可选）**：在 `device/oneplus/sm8850-common/properties/system_ext.prop` 追加 `persist.debug.wfd.enable=1`。
   - [ ] **编前真机握手验收**：在当前 v2 上点击连接「智慧屏S系列」完成实际 Miracast 音画投屏测试，检查 `adb logcat -d | grep -iE "wfd|avc:"` 是否存在 SELinux 拒权或 `libwfdservice` 运行时异常，如有则一并修进 v3。
   - [ ] **v3 刷后回归验证**：重启手机后不切换任何开关，直接进入「投射」页验证是否秒扫出 Miracast 电视，并反复退出/再进入投射页确认第 2 次扫描正常。
 

@@ -139,6 +139,85 @@ if [ -f "$HORAE_BIN" ] && [ -x "$PATCHELF" ]; then
   fi
 fi
 
+echo "=== [3.8/5] Fixing PixelOS 17 QPR2 WifiDisplayController lazy-P2P deadlock (Miracast/WFD) ==="
+WFD_CTRL="$ROOT_DIR/frameworks/base/services/core/java/com/android/server/display/WifiDisplayController.java"
+if [ -f "$WFD_CTRL" ]; then
+  python3 - "$WFD_CTRL" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+
+old_1 = """        // Channel is created lazily - only when a scan is requested (user opens Cast screen).
+        // Return early if scan is not requested or channel already exists.
+        if (!mScanRequested || mWifiP2pChannel != null) {
+            return;
+        }
+
+        // Lazily retrieve the P2P manager service if not already available
+        if (mWifiP2pManager == null) {
+            mWifiP2pManager = (WifiP2pManager)mContext.getSystemService(Context.WIFI_P2P_SERVICE);
+            if (mWifiP2pManager == null) {
+                Slog.e(TAG, "Failed to retrieve WifiP2pManager service.");
+                return;
+            }
+        }"""
+
+new_1 = """        // Lazily retrieve the P2P manager service before early-return so updateWfdEnableState()
+        // can set mWfdInfoSetOnChannelReady=true without initializing the P2P channel at boot.
+        if (mWifiP2pManager == null) {
+            mWifiP2pManager = (WifiP2pManager)mContext.getSystemService(Context.WIFI_P2P_SERVICE);
+            if (mWifiP2pManager == null) {
+                Slog.e(TAG, "Failed to retrieve WifiP2pManager service.");
+                return;
+            }
+        }
+
+        // Channel is created lazily - only when a scan is requested (user opens Cast screen).
+        // Return early if scan is not requested or channel already exists.
+        if (!mScanRequested || mWifiP2pChannel != null) {
+            return;
+        }"""
+
+old_2 = """                if (mWifiP2pChannel != null
+                        && (mNetworkInfo == null || !mNetworkInfo.isConnectedOrConnecting())) {
+                    destroyWifiP2pChannel();
+                }"""
+
+new_2 = """                if (mWifiP2pChannel != null
+                        && (mNetworkInfo == null || !mNetworkInfo.isConnectedOrConnecting())) {
+                    destroyWifiP2pChannel();
+                    if (mWfdEnabled) {
+                        mWfdEnabled = false;
+                        mWfdInfoSetOnChannelReady = true;
+                    }
+                }"""
+
+changed = False
+if old_1 in s:
+    s = s.replace(old_1, new_1, 1)
+    changed = True
+elif new_1 not in s:
+    raise SystemExit("ERROR: WifiDisplayController patch 1 anchor not found")
+
+if old_2 in s:
+    s = s.replace(old_2, new_2, 1)
+    changed = True
+elif new_2 not in s:
+    raise SystemExit("ERROR: WifiDisplayController patch 2 anchor not found")
+
+if changed:
+    open(p, "w", encoding="utf-8").write(s)
+    print("Patched WifiDisplayController.java successfully.")
+else:
+    print("WifiDisplayController.java already patched.")
+PY
+fi
+
+SYS_EXT_PROP="$COMMON_DIR/properties/system_ext.prop"
+if [ -f "$SYS_EXT_PROP" ] && ! grep -q '^persist\.debug\.wfd\.enable=' "$SYS_EXT_PROP"; then
+  printf '\n# WFD / Miracast\npersist.debug.wfd.enable=1\n' >> "$SYS_EXT_PROP"
+fi
+
 echo "=== [4/5] Optional: High-refresh flicker test (revert 2026-11-15 panel color mode commits) ==="
 if [ "$REVERT_FLICKER" = true ]; then
   echo "Reverting LineageOS Issue #1310 suspect commits..."
