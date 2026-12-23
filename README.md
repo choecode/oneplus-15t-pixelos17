@@ -228,6 +228,7 @@ fastboot reboot
 | 文件 | 用途 |
 |---|---|
 | [README.md](./README.md) | 完整构建、刷机红线与通用排障指南（本文档） |
+| [rom_build_architecture.html](./rom_build_architecture.html) | 可交互的四大核心元素协作全景图与 GCP 500 GB 磁盘空间分布 |
 | [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | 精简版 GCP 环境配置与命令速查 |
 | [BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) | v1 首次编译时间线、3 处 QPR2 报错修复与静态体检报告 |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
@@ -238,3 +239,28 @@ fastboot reboot
 | [scripts/unpack_payload.py](./scripts/unpack_payload.py) | 零依赖纯 Python `payload.bin` 拆包与 SHA256 校验脚本（路线 B 必备） |
 | [scripts/flash_fw_17_slot_all.sh](./scripts/flash_fw_17_slot_all.sh) | 41 个 `PLZ110_17.0.1.200` 固件双槽刷写脚本 |
 | [scripts/post_flash_setup.sh](./scripts/post_flash_setup.sh) | 刷后一键修正国内 Wi-Fi `generate_204` 检测节点脚本 |
+
+---
+
+## 关联代码仓库与开源致谢（GPL 合规）
+
+本固件构建所依赖的全部上游源码仓库如下：
+
+- **ROM 主源码（Android 17 QPR2）**
+  - https://github.com/PixelOS-AOSP/android_manifest （分支：`seventeen-qpr2`）
+- **内核源码（Linux 6.12 / Kleaf，GPLv2）**
+  - https://github.com/LineageOS/android_kernel_oneplus_sm8850 （分支：`lineage-24.0`）
+  - https://github.com/LineageOS/android_kernel_oneplus_sm8850-devicetrees （分支：`lineage-24.0`）
+  - https://github.com/LineageOS/android_kernel_oneplus_sm8850-modules （分支：`lineage-24.0`）
+- **设备树与 Oplus 硬件抽象层**
+  - https://github.com/LineageOS/android_device_oneplus_fairlady （分支：`lineage-24.0`）
+  - https://github.com/LineageOS/android_device_oneplus_sm8850-common （分支：`lineage-24.0`）
+  - https://github.com/LineageOS/android_hardware_oplus （分支：`lineage-24.0`）
+  - v2 自动亮度与 AOD 壁纸参考：https://github.com/LineageOS/android_device_oneplus_infiniti （`37145de` / `3a97e4a`）
+- **闭源驱动 Blobs（对应 `PLZ110_17.0.1.200(CN01)`）**
+  - https://github.com/TheMuppets/proprietary_vendor_oneplus_fairlady （分支：`lineage-24.0`）
+  - https://github.com/TheMuppets/proprietary_vendor_oneplus_sm8850-common （分支：`lineage-24.0`）
+- **独立签名密钥生成工具**
+  - https://github.com/ItsVixano/android_vendor_lineage-priv_keys
+
+感谢 PixelOS 团队、LineageOS SM8850 / OnePlus 15 系列设备与内核维护者、TheMuppets 以及开源安卓社区的贡献！
