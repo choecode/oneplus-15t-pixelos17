@@ -29,6 +29,17 @@
 - **目标机型**：OnePlus 15T（国行型号 `PLZ110` / `OP64DDL1`，代号 `fairlady`，SoC 高通 SM8850 骁龙 8 Elite Gen 5）
 - **固件底包基线**：`PLZ110_17.0.1.200(CN01)`
 
+### 📦 成品 ROM 下载（已编译签名，开箱即刷）
+
+| 项目 | 说明 |
+|---|---|
+| **下载链接** | [PixelOS_fairlady-17.2-Choe-20261222-1233.zip（Google Drive）](https://drive.google.com/file/d/1UgmdUaoMbNQrXABkaMhNgzHBpXJOjOT3/view?usp=drivesdk) |
+| **构建属性** | PixelOS 17 QPR2 (`seventeen-qpr2`) · `user` + `release-keys` 独立签名 · `SELinux Enforcing` · `Linux 6.12.81` |
+| **已合入修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、屏下指纹暗光解锁、60↔120Hz 零闪屏 |
+| **SHA-256 校验** | `71941e6fef2a4277c0aa9fdac757f02010ec490a168d2063f83e77bf947875e4` |
+
+> **提示**：如需单独提取包内的 `boot.img` / `init_boot.img` / `vendor_boot.img` / `dtbo.img` / `vbmeta.img` / `recovery.img` 或动态分区镜像，直接用本仓库的 `python3 scripts/unpack_payload.py` 拆包即可；刷入前请先核对 `shasum -a 256` 与上方 SHA-256 一致。
+
 ### 🚨 6 条绝对红线（血泪踩坑 + `abl.img` 反编译实锤）
 
 1. **【红线 1 — 最致命】刷任何分区前，先跑一次 `adb reboot bootloader` 测传统 Fastboot 会不会秒退！**
