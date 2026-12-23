@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Kernel 6.12 platform & Kleaf toolchain (provided by PixelOS-AOSP/android_manifest seventeen-qpr2) -->
+  <include name="manifests/snippets/kernel-6.12.xml" />
+
+  <!--
+    Note: The "github" remote is already defined in default.xml (fetch="..", resolving to https://github.com/).
+    Do NOT re-declare <remote name="github" /> here.
+  -->
+
+  <!-- Device trees (Official LineageOS 24.0 for OnePlus 15T / fairlady & SM8850 common) -->
+  <project path="device/oneplus/fairlady"
+           name="LineageOS/android_device_oneplus_fairlady"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <project path="device/oneplus/sm8850-common"
+           name="LineageOS/android_device_oneplus_sm8850-common"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <!--
+    hardware/oplus: Use LineageOS lineage-24.0 (not PixelOS-AOSP's older Nov 10 branch).
+    LineageOS lineage-24.0 already includes:
+      - CarrierConfigResCommon (required by sm8850-common commit 24bc21d1)
+      - QPR2 Rust subsys_imsrtp fix (commit 2e94f98, equivalent to PixelOS eb3c44a76cba)
+      - QPR2 C++23 fusionlight std headers fix (commit 0cfc90b)
+  -->
+  <project path="hardware/oplus"
+           name="LineageOS/android_hardware_oplus"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <!-- Inline 6.12 Kleaf kernel sources for OnePlus SM8850 -->
+  <project path="kernel/platform/kernel-6.12/vendor/oneplus/sm8850"
+           name="LineageOS/android_kernel_oneplus_sm8850"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <project path="kernel/platform/kernel-6.12/vendor/oneplus/sm8850-devicetrees"
+           name="LineageOS/android_kernel_oneplus_sm8850-devicetrees"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <project path="kernel/platform/kernel-6.12/vendor/oneplus/sm8850-modules"
+           name="LineageOS/android_kernel_oneplus_sm8850-modules"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <!-- Proprietary vendor blobs (TheMuppets, matching PLZ110_17.0.1.200(CN01) firmware baseline) -->
+  <project path="vendor/oneplus/fairlady"
+           name="TheMuppets/proprietary_vendor_oneplus_fairlady"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+
+  <project path="vendor/oneplus/sm8850-common"
+           name="TheMuppets/proprietary_vendor_oneplus_sm8850-common"
+           remote="github"
+           revision="refs/heads/lineage-24.0" />
+</manifest>
