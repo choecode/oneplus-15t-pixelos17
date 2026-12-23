@@ -1,6 +1,6 @@
 # OnePlus 15T (`fairlady` / `PLZ110`) PixelOS 17 实操待办清单
 
-> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2026-12-22
+> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2026-12-23
 
 ---
 
@@ -76,3 +76,103 @@
   - [ ] **生成私钥并编 `--user` 终版**：按 PixelOS 官方 [Signing Builds](https://blog.pixelos.net/docs/maintainers/guide/signing-build) 指南生成 `vendor/lineage-priv/keys` 私钥（妥善本地备份、不上传公开仓库），编译 `--user` 正式版刷入（`user + release-keys` 过常规银行/支付风控 + Passkey，同时通过 KernelSU 的 `adb shell su` 保留完整开发调试与抓包权限）；
   - [ ] **底层伪回锁备忘（最后备选，非必要勿碰）**：仅当常规方案无法满足极严苛硬件 Key Attestation 场景、且已完成 `persist` 备份并核实 `PLZ110` 存在不触发 ARB 的可用漏洞 `abl` 时，再评估 `gbl_root_canoe`（Mode 2）；**严禁混用 OnePlus 15 (`PLK110`) 的任何 `abl`/`efisp` 文件**。
 - [ ] **彻底删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除 GCP 虚拟机与 500GB 磁盘，并确认 `gcloud compute disks list` 无残留磁盘（后续月费 $0）。
+
+---
+
+## 阶段五：第三版（v3）固件待办清单
+> 基于 v2（`PixelOS_fairlady-17.2-Choe-20261222-1233.zip`）实机日用排查新增，编译 v3 时按项合入；继续使用原独立私钥编 `--user` 签名包，通过 `adb reboot recovery` → `adb sideload` 保留数据平滑升级（严禁触碰传统 `fastboot`）。
+
+### 1. 【P0】修复 PixelOS 17 QPR2 无线投屏（Miracast / WFD）懒加载 P2P 死锁 Bug
+- **现象（2026-12-23 实机复现）**：重启手机后，即使「启用无线显示」已打开，直接进入 **设置 → 已连接的设备 → 连接偏好设置 → 投射** 也搜不到支持 Miracast 的电视（如华为智慧屏 S 系列）；必须停留在「投射」页内取消勾选再重新勾选一次「启用无线显示」才会立刻扫出设备。
+- **根因定位（`logcat` + `PixelOS-AOSP/android_frameworks_base@seventeen-qpr2` 实锤）**：
+  - 实机报错：`E WifiDisplayController: Failed to enable WFD, Invalid mWifiP2pManager`；
+  - 源码位置：`frameworks/base/services/core/java/com/android/server/display/WifiDisplayController.java`；
+  - **死锁链**：开机阶段未打开投射页（`mScanRequested == false`）时，`retrieveWifiP2pManagerAndChannel()` 在开头因 `!mScanRequested` 直接 `return`，导致连轻量的 `mWifiP2pManager` 句柄都未获取；上层 `updateWfdEnableState()` 判空直接报错退出，跳过设置 `mWfdInfoSetOnChannelReady = true`；后续打开投射页时 `updateScanState()` 要求 `mWfdEnabled || mWfdInfoSetOnChannelReady`，两者均为 `false`，永远不启动扫描。
+  - **二次进入隐患**：`requestStopScan()` 在退出投射页销毁 `mWifiP2pChannel` 后未重置 `mWfdEnabled` / `mWfdInfoSetOnChannelReady`，下次重进投射页重建通道时不会重新下发 `setWfdInfo(enabled=true)`。
+- **待合入修复项（接入 `scripts/adapt_fairlady_pixelos17.sh` 作为 `[3.8/5]` 幂等补丁）**：
+  - [ ] **修复 1（解除开机死锁）**：在 `WifiDisplayController.java` 的 `retrieveWifiP2pManagerAndChannel()` 中，将获取 `mWifiP2pManager` 的代码块移到 `if (!mScanRequested || mWifiP2pChannel != null) return;` **之前**（保留 P2P Channel 懒加载省电逻辑，同时确保开机阶段正常置位 `mWfdInfoSetOnChannelReady = true`）。
+  - [ ] **修复 2（闭环二次进入）**：在 `requestStopScan()` 调用 `destroyWifiP2pChannel()` 后补入状态复位（`if (mWfdEnabled) { mWfdEnabled = false; mWfdInfoSetOnChannelReady = true; }`）。
+  - [ ] **属性兜底（可选）**：在 `device/oneplus/sm8850-common/properties/system_ext.prop` 追加 `persist.debug.wfd.enable=1`。
+  - [ ] **编前真机握手验收**：在当前 v2 上点击连接「智慧屏S系列」完成实际 Miracast 音画投屏测试，检查 `adb logcat -d | grep -iE "wfd|avc:"` 是否存在 SELinux 拒权或 `libwfdservice` 运行时异常，如有则一并修进 v3。
+  - [ ] **v3 刷后回归验证**：重启手机后不切换任何开关，直接进入「投射」页验证是否秒扫出 Miracast 电视，并反复退出/再进入投射页确认第 2 次扫描正常。
+
+<details>
+<summary>点击展开：可直接加入 <code>scripts/adapt_fairlady_pixelos17.sh</code> 的 <code>[3.8/5]</code> 幂等补丁代码</summary>
+
+```bash
+echo "=== [3.8/5] Fixing PixelOS 17 QPR2 WifiDisplayController lazy-P2P deadlock ==="
+WFD_CTRL="$ROOT_DIR/frameworks/base/services/core/java/com/android/server/display/WifiDisplayController.java"
+if [ -f "$WFD_CTRL" ]; then
+  python3 - "$WFD_CTRL" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+
+old_1 = """        // Channel is created lazily - only when a scan is requested (user opens Cast screen).
+        // Return early if scan is not requested or channel already exists.
+        if (!mScanRequested || mWifiP2pChannel != null) {
+            return;
+        }
+
+        // Lazily retrieve the P2P manager service if not already available
+        if (mWifiP2pManager == null) {
+            mWifiP2pManager = (WifiP2pManager)mContext.getSystemService(Context.WIFI_P2P_SERVICE);
+            if (mWifiP2pManager == null) {
+                Slog.e(TAG, "Failed to retrieve WifiP2pManager service.");
+                return;
+            }
+        }"""
+
+new_1 = """        // Lazily retrieve the P2P manager service before early-return so updateWfdEnableState()
+        // can set mWfdInfoSetOnChannelReady=true without initializing the P2P channel at boot.
+        if (mWifiP2pManager == null) {
+            mWifiP2pManager = (WifiP2pManager)mContext.getSystemService(Context.WIFI_P2P_SERVICE);
+            if (mWifiP2pManager == null) {
+                Slog.e(TAG, "Failed to retrieve WifiP2pManager service.");
+                return;
+            }
+        }
+
+        // Channel is created lazily - only when a scan is requested (user opens Cast screen).
+        // Return early if scan is not requested or channel already exists.
+        if (!mScanRequested || mWifiP2pChannel != null) {
+            return;
+        }"""
+
+old_2 = """                if (mWifiP2pChannel != null
+                        && (mNetworkInfo == null || !mNetworkInfo.isConnectedOrConnecting())) {
+                    destroyWifiP2pChannel();
+                }"""
+
+new_2 = """                if (mWifiP2pChannel != null
+                        && (mNetworkInfo == null || !mNetworkInfo.isConnectedOrConnecting())) {
+                    destroyWifiP2pChannel();
+                    if (mWfdEnabled) {
+                        mWfdEnabled = false;
+                        mWfdInfoSetOnChannelReady = true;
+                    }
+                }"""
+
+changed = False
+if old_1 in s:
+    s = s.replace(old_1, new_1, 1)
+    changed = True
+elif new_1 not in s:
+    raise SystemExit("ERROR: WifiDisplayController patch 1 anchor not found")
+
+if old_2 in s:
+    s = s.replace(old_2, new_2, 1)
+    changed = True
+elif new_2 not in s:
+    raise SystemExit("ERROR: WifiDisplayController patch 2 anchor not found")
+
+if changed:
+    open(p, "w", encoding="utf-8").write(s)
+    print("Patched WifiDisplayController.java successfully.")
+else:
+    print("WifiDisplayController.java already patched.")
+PY
+fi
+```
+
+</details>
