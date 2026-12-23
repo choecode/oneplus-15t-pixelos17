@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnePlus 15T PixelOS 17 核心元素协作全景图</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0d1117; --card: #161b22; --content: #1c2128; --border: #30363d;
+      --foreground: #e6edf3; --muted-foreground: #8b949e;
+      --primary: #58a6ff; --accent: #a371f7; --success: #3fb950;
+      --chart-1: #58a6ff; --chart-2: #f78166; --chart-3: #d29922; --chart-4: #a371f7; --chart-5: #3fb950;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f6f8fa; --card: #ffffff; --content: #f6f8fa; --border: #d0d7de;
+        --foreground: #1f2328; --muted-foreground: #59636e;
+        --primary: #0969da; --accent: #8250df; --success: #1a7f37;
+        --chart-1: #0969da; --chart-2: #cf222e; --chart-3: #9a6700; --chart-4: #8250df; --chart-5: #1a7f37;
+      }
+    }
+    .node-card {
+      transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+    }
+    .node-card:hover { transform: translateY(-1px); }
+    .node-selected {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent);
+    }
+    .node-linked { border-color: var(--accent) !important; }
+    .node-dimmed { opacity: 0.38; }
+    .flow-arrow { stroke: var(--muted-foreground); stroke-width: 1.75; fill: none; opacity: 0.65; transition: opacity 150ms, stroke 150ms, stroke-width 150ms; }
+    .flow-arrow-active { stroke: var(--primary); stroke-width: 2.6; opacity: 1; }
+    .flow-arrow-dim { opacity: 0.16; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div>
+        <div class="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+          OnePlus 15T (fairlady / PLZ110) · SM8850 · PixelOS 17 QPR2
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold mt-1">
+          四大核心元素如何协作产出 3.0 GB 刷机包
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1">
+          先看「四大积木分工」，再看下方连线图——点击任意模块可高亮它的完整上下游数据流与仓库
+        </p>
+      </div>
+      <button id="btn-reset" class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs cursor-pointer self-start sm:self-auto">
+        重置高亮
+      </button>
+    </div>
+
+    <!-- Section 1: Plain-Language 4-Pillar Roles -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold" style="color: var(--chart-1);">① OS 底座（PixelOS 17）</span>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">大脑与界面</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          提供安卓 17 通用骨架、设置/桌面/SystemUI 与完整 GApps。它<strong>不认识具体手机硬件</strong>，只管通用系统功能。
+        </p>
+        <div class="text-xs font-mono pt-1 text-[var(--foreground)]">产出 → system / product</div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold" style="color: var(--chart-3);">② 设备树（Device Tree）</span>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">施工图纸与总指挥</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <strong>最核心的粘合剂！</strong>告诉编译系统 15T 屏幕多大、指纹在哪、怎么编内核、从哪抄闭源驱动、配哪些 SELinux 规则。
+        </p>
+        <div class="text-xs font-mono pt-1 text-[var(--foreground)]">指挥 → 底座 + 内核 + 驱动</div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold" style="color: var(--chart-2);">③ 内核源码（Linux 6.12）</span>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">发动机与神经中枢</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          直接和骁龙 8 Elite Gen 5 硬件对话：管 CPU 调度、内存、快充、屏幕刷新率、触控、Wi-Fi 芯片与底层驱动模块。
+        </p>
+        <div class="text-xs font-mono pt-1 text-[var(--foreground)]">产出 → boot / dtbo / dlkm</div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold" style="color: var(--chart-4);">④ 闭源驱动（Vendor Blobs）</span>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">原厂黑盒零件</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          高通与一加不开源的二进制（相机算法、基带、指纹、horae 温控、NFC）。<strong>不重编译</strong>，按设备树清单直接装包。
+        </p>
+        <div class="text-xs font-mono pt-1 text-[var(--foreground)]">产出 → vendor / odm</div>
+      </div>
+    </div>
+
+    <!-- Section 2: Visual Collaboration SVG Diagram -->
+    <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-sm font-bold">协作数据流总览（四大元素 → 编译引擎 → 分区组装 → 最终产物）</span>
+        <span class="text-xs font-mono text-[var(--muted-foreground)]">左右滚动可完整查看 · 点击任意模块高亮链路</span>
+      </div>
+      <div class="w-full overflow-x-auto pb-1">
+        <svg id="arch-svg" viewBox="0 0 1120 430" class="w-full min-w-[900px] h-auto select-none">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+            </marker>
+            <marker id="arrow-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--primary)" />
+            </marker>
+          </defs>
+
+          <!-- Column Headers -->
+          <text x="120" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--chart-1)">阶段 1：四大输入源 (~165 GB)</text>
+          <text x="395" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--chart-3)">阶段 2：适配与签名层</text>
+          <text x="675" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--chart-2)">阶段 3：GCP 编译与组装 (~270 GB)</text>
+          <text x="975" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--success)">阶段 4：最终产物 &amp; 实机</text>
+
+          <!-- Edges (drawn behind nodes) -->
+          <g id="svg-edges"></g>
+          <!-- Nodes -->
+          <g id="svg-nodes"></g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Section 3: Interactive Detail Inspector -->
+    <div id="detail-panel" class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span id="detail-badge" class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--content)] border border-[var(--border)]">协作核心</span>
+          <h2 id="detail-title" class="text-base font-bold">一图看懂：为什么缺了哪一块都编不出来？</h2>
+        </div>
+        <span id="detail-size" class="text-xs font-mono text-[var(--muted-foreground)]">最终产物：3.0 GB 签名包</span>
+      </div>
+      <p id="detail-desc" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+        <strong>① 设备树</strong>就像「总图纸」，先通过 <code>breakfast fairlady</code> 告诉编译系统要造一台 OnePlus 15T；接着它指挥 <strong>Soong/Ninja</strong> 把 <strong>② OS 底座（PixelOS）</strong> 编成 <code>system/product</code>、把 <strong>③ 闭源驱动（TheMuppets）</strong> 原样按清单塞进 <code>vendor/odm</code>，同时指挥 <strong>Kleaf Bazel</strong> 把 <strong>④ 内核源码（Linux 6.12）</strong> 编成 <code>boot/dtbo/dlkm</code>；中间经过 <code>adapt_fairlady_pixelos17.sh</code> 修掉 QPR2 兼容报错，最后由 <strong>OTA 打包器 + 独立私钥</strong>把所有分区合并签名，产出你的 <code>PixelOS_fairlady-17.2-Choe-20261222-1233.zip</code>！
+      </p>
+      <div id="detail-repos" class="flex flex-wrap gap-2 text-xs font-mono"></div>
+      <div id="detail-flow" class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] hidden"></div>
+    </div>
+
+    <!-- Section 4: Disk Bar -->
+    <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-semibold">GCP 500 GB 磁盘实耗构成（~440 GB）</span>
+        <span class="font-mono text-[var(--muted-foreground)]">n2-standard-32 · 128 GB RAM · v2 复编 56m15s</span>
+      </div>
+      <div class="w-full h-3 rounded-full overflow-hidden flex bg-[var(--content)] border border-[var(--border)]">
+        <div style="width: 34%; background: var(--chart-1);"></div>
+        <div style="width: 40%; background: var(--chart-2);"></div>
+        <div style="width: 14%; background: var(--chart-3);"></div>
+        <div style="width: 3%; background: var(--chart-4);"></div>
+      </div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--chart-1);"></span>源码 + .repo (~165 GB)</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--chart-2);"></span>out/ 编译中间产物 (~200 GB)</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--chart-3);"></span>ccache + Kleaf 缓存 (~70 GB)</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--chart-4);"></span>系统与工具链 (~15 GB)</span>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const NODES = [
+      // Stage 1 (x=15, w=210)
+      {
+        id: "pixelos", x: 15, y: 42, w: 210, h: 76, color: "var(--chart-1)",
+        tag: "① OS 底座", title: "PixelOS 17 QPR2", sub: "系统框架 · UI · 内置 GApps", size: "~130 GB",
+        desc: "提供整个 Android 17 QPR2 通用系统骨架、Pixel 桌面/SystemUI 与完整 GApps。它不包含具体机型硬件信息，需要设备树告诉它怎么适配 OnePlus 15T。",
+        repos: ["PixelOS-AOSP/android_manifest (seventeen-qpr2)"]
+      },
+      {
+        id: "devicetree", x: 15, y: 138, w: 210, h: 86, color: "var(--chart-3)",
+        tag: "② 设备树（总图纸）", title: "LineageOS 24.0 设备树", sub: "fairlady + sm8850 + oplus", size: "~2 GB",
+        desc: "整台手机的「总施工图纸」：定义了 15T 屏幕参数、120Hz、指纹、SELinux 策略、OplusDoze 抬手亮屏，并直接指挥编译系统去拉取哪些闭源驱动、怎么编译内核。",
+        repos: ["LineageOS/android_device_oneplus_fairlady", "LineageOS/android_device_oneplus_sm8850-common", "LineageOS/android_hardware_oplus"]
+      },
+      {
+        id: "vendor", x: 15, y: 244, w: 210, h: 76, color: "var(--chart-4)",
+        tag: "④ 闭源驱动", title: "TheMuppets Blobs", sub: "相机 · 基带 · 指纹 · horae", size: "~8 GB",
+        desc: "从官方 PLZ110_17.0.1.200 提取的闭源二进制零件。编译时不会被重新编译，而是由设备树里的拷贝清单直接装进 vendor/odm 分区（仅对 ABI 冲突文件做 patchelf 修补）。",
+        repos: ["TheMuppets/proprietary_vendor_oneplus_fairlady", "TheMuppets/proprietary_vendor_oneplus_sm8850-common"]
+      },
+      {
+        id: "kernel", x: 15, y: 338, w: 210, h: 76, color: "var(--chart-2)",
+        tag: "③ 内核源码", title: "Kleaf Linux 6.12", sub: "CPU · 电源 · 显示 · Wi-Fi", size: "~25 GB",
+        desc: "直接控制 SM8850 硬件的操作系统内核源码、DTBO 设备树与内核驱动模块。由 Kleaf Bazel 独立编译成 boot.img / vendor_boot / dtbo / *_dlkm。",
+        repos: ["LineageOS/android_kernel_oneplus_sm8850", "LineageOS/android_kernel_oneplus_sm8850-devicetrees", "LineageOS/android_kernel_oneplus_sm8850-modules"]
+      },
+
+      // Stage 2 (x=295, w=200)
+      {
+        id: "adapt", x: 295, y: 78, w: 200, h: 88, color: "var(--chart-3)",
+        tag: "移植修复脚本", title: "QPR2 适配 + v2 调优", sub: "weaver2 · horae · 自动亮度", size: "7 项关键修复",
+        desc: "解决 LineageOS 24.0 与 PixelOS 17 QPR2 拼接时的报错（weaver2、libwfdservice、horae protobuf ABI、OplusDoze wakeUp），并合入原厂 Oplus 自动亮度曲线、AOD 壁纸与 Sense 相机排除。",
+        repos: ["choecode/oneplus-15t-pixelos17 (adapt_fairlady_pixelos17.sh)", "LineageOS/android_device_oneplus_infiniti (37145de, 3a97e4a)"]
+      },
+      {
+        id: "keys", x: 295, y: 210, w: 200, h: 76, color: "var(--chart-5)",
+        tag: "签名证书", title: "独立 Release-Keys", sub: "user + release-keys 签发", size: "私钥本地加密留存",
+        desc: "使用 ItsVixano 脚本生成的独立私钥，在最终打包阶段给所有系统 APK 和 AVB vbmeta 签名，让系统成为正式版 user/release-keys 而非 test-keys。",
+        repos: ["ItsVixano/android_vendor_lineage-priv_keys"]
+      },
+
+      // Stage 3 (x=570, w=210)
+      {
+        id: "soong", x: 570, y: 52, w: 210, h: 92, color: "var(--chart-2)",
+        tag: "用户态编译引擎", title: "Soong / Ninja + ccache", sub: "编出 system/product/vendor/odm", size: "~230 GB",
+        desc: "把 PixelOS 底座 + 设备树配置 + 闭源驱动按规则编译并装配成 7 个动态分区镜像（system, system_ext, product, vendor, odm 等），配合 50 GB ccache 加速复编。",
+        repos: ["out/soong + out/target/product/fairlady + ~/.ccache"]
+      },
+      {
+        id: "kleaf", x: 570, y: 316, w: 210, h: 86, color: "var(--chart-2)",
+        tag: "内核编译引擎", title: "Kleaf Bazel 6.12", sub: "编出 boot / dtbo / *_dlkm", size: "~35 GB 缓存",
+        desc: "接收 Linux 6.12 内核源码与设备树的内核配置，通过 Bazel 沙箱编出 GKI 6.12.81 内核镜像、设备树覆盖（dtbo.img）与内核驱动分区（vendor_dlkm / system_dlkm）。",
+        repos: ["~/.kernel-cache (上限 35 GB)"]
+      },
+      {
+        id: "ota", x: 570, y: 184, w: 210, h: 92, color: "var(--primary)",
+        tag: "总装与签名", title: "OTA 打包 & AVB 校验", sub: "合并分区 → payload.bin", size: "m pixelos -j32",
+        desc: "把 Soong 产出的系统/驱动分区、Kleaf 产出的内核/引导分区汇总到 target_files.zip，用独立私钥完成签名与 AVB vbmeta 校验链生成，打包出最终刷机 zip。",
+        repos: ["target_files.zip → payload.bin + 7 个独立 .img"]
+      },
+
+      // Stage 4 (x=865, w=235)
+      {
+        id: "romzip", x: 865, y: 68, w: 235, h: 98, color: "var(--success)",
+        tag: "最终核心产物", title: "PixelOS 17 v2 完整包", sub: "PixelOS_fairlady-17.2-Choe.zip", size: "3.0 GB · Enforcing",
+        desc: "最终可刷入成品：包含全部动态分区与内核镜像（payload.bin），user + release-keys 签名、SELinux Enforcing，可通过 PixelOS Recovery sideload 或 Route B（fastbootd）直刷。",
+        repos: ["Google Drive 成品包", "SHA256: 71941e6f...7875e4"]
+      },
+      {
+        id: "postflash", x: 865, y: 224, w: 235, h: 126, color: "var(--accent)",
+        tag: "刷后零侵入外挂", title: "实机 Root 与日用生态", sub: "KernelSU · Vector · NFC · Charles", size: "不改 ROM 本体",
+        desc: "提取产物里的 init_boot.img 用官方 KernelSU v3.3.2 修补获取 Root，配合 meta-overlayfs 外挂 ReZygisk 562 + Vector 3120、原版开机动画、bindhosts+AdAway、Charles 系统根证书、NFC 固定 UID 与 Wi-Fi 自动切换 ClashMi。",
+        repos: ["tiann/KernelSU (v3.3.2)", "PerformanC/ReZygisk (562)", "JingMatrix/LSPosed (Vector 3120)"]
+      }
+    ];
+
+    // Directed collaboration edges with labels
+    const EDGES = [
+      { from: "pixelos",    to: "soong",     label: "系统框架/GApps" },
+      { from: "pixelos",    to: "adapt",     label: "QPR2 API" },
+      { from: "devicetree", to: "adapt",     label: "硬件规则/SELinux" },
+      { from: "devicetree", to: "kleaf",     label: "内核配置" },
+      { from: "vendor",     to: "adapt",     label: "ABI 修补" },
+      { from: "vendor",     to: "soong",     label: "原样装入 vendor" },
+      { from: "adapt",      to: "soong",     label: "合并源码与补丁" },
+      { from: "kernel",     to: "kleaf",     label: "6.12 源码/驱动" },
+      { from: "soong",      to: "ota",       label: "7 个动态分区" },
+      { from: "kleaf",      to: "ota",       label: "boot/dtbo/dlkm" },
+      { from: "keys",       to: "ota",       label: "release-keys 签名" },
+      { from: "ota",        to: "romzip",    label: "3.0 GB OTA 包" },
+      { from: "ota",        to: "postflash", label: "init_boot.img" },
+      { from: "romzip",     to: "postflash", label: "实机点亮后叠加" }
+    ];
+
+    const nodeMap = Object.fromEntries(NODES.map(n => [n.id, n]));
+
+    function getAnchor(a, b) {
+      const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+      const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+      if (b.x >= a.x + a.w - 10) {
+        return { x1: a.x + a.w, y1: ay, x2: b.x, y2: by };
+      }
+      if (a.x === b.x) {
+        return ay < by
+          ? { x1: ax, y1: a.y + a.h, x2: bx, y2: b.y }
+          : { x1: ax, y1: a.y, x2: bx, y2: b.y + b.h };
+      }
+      return { x1: a.x + a.w, y1: ay, x2: b.x, y2: by };
+    }
+
+    function renderDiagram() {
+      const edgesG = document.getElementById("svg-edges");
+      const nodesG = document.getElementById("svg-nodes");
+      edgesG.innerHTML = "";
+      nodesG.innerHTML = "";
+
+      EDGES.forEach((e, idx) => {
+        const a = nodeMap[e.from], b = nodeMap[e.to];
+        const { x1, y1, x2, y2 } = getAnchor(a, b);
+        const dx = Math.max(36, Math.abs(x2 - x1) * 0.45);
+        const d = (a.x === b.x)
+          ? `M ${x1} ${y1} L ${x2} ${y2}`
+          : `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("class", "flow-arrow");
+        path.setAttribute("marker-end", "url(#arrow)");
+        path.dataset.from = e.from;
+        path.dataset.to = e.to;
+        edgesG.appendChild(path);
+
+        // Edge label at midpoint
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2 - (a.x === b.x ? 0 : 5);
+        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("x", mx);
+        txt.setAttribute("y", my);
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("font-size", "10.5");
+        txt.setAttribute("fill", "var(--muted-foreground)");
+        txt.dataset.from = e.from;
+        txt.dataset.to = e.to;
+        txt.setAttribute("class", "edge-label");
+        txt.textContent = e.label;
+        edgesG.appendChild(txt);
+      });
+
+      NODES.forEach(n => {
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", "svg-node cursor-pointer");
+        g.dataset.id = n.id;
+
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", n.x);
+        rect.setAttribute("y", n.y);
+        rect.setAttribute("width", n.w);
+        rect.setAttribute("height", n.h);
+        rect.setAttribute("rx", "10");
+        rect.setAttribute("fill", "var(--content)");
+        rect.setAttribute("stroke", "var(--border)");
+        rect.setAttribute("stroke-width", "1.5");
+        g.appendChild(rect);
+
+        const bar = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        bar.setAttribute("x", n.x);
+        bar.setAttribute("y", n.y);
+        bar.setAttribute("width", "5");
+        bar.setAttribute("height", n.h);
+        bar.setAttribute("rx", "2");
+        bar.setAttribute("fill", n.color);
+        g.appendChild(bar);
+
+        const t1 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        t1.setAttribute("x", n.x + 14);
+        t1.setAttribute("y", n.y + 20);
+        t1.setAttribute("font-size", "11");
+        t1.setAttribute("font-weight", "600");
+        t1.setAttribute("fill", n.color);
+        t1.textContent = n.tag;
+        g.appendChild(t1);
+
+        const t2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        t2.setAttribute("x", n.x + 14);
+        t2.setAttribute("y", n.y + 42);
+        t2.setAttribute("font-size", "13.5");
+        t2.setAttribute("font-weight", "700");
+        t2.setAttribute("fill", "var(--foreground)");
+        t2.textContent = n.title;
+        g.appendChild(t2);
+
+        const t3 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        t3.setAttribute("x", n.x + 14);
+        t3.setAttribute("y", n.y + 62);
+        t3.setAttribute("font-size", "11");
+        t3.setAttribute("fill", "var(--muted-foreground)");
+        t3.textContent = n.sub;
+        g.appendChild(t3);
+
+        g.addEventListener("click", () => selectNode(n.id));
+        nodesG.appendChild(g);
+      });
+    }
+
+    function selectNode(id) {
+      const node = nodeMap[id];
+      const connected = new Set([id]);
+      const upstream = [], downstream = [];
+
+      EDGES.forEach(e => {
+        if (e.from === id) { connected.add(e.to); downstream.push(`${nodeMap[e.to].title}（${e.label}）`); }
+        if (e.to === id) { connected.add(e.from); upstream.push(`${nodeMap[e.from].title}（${e.label}）`); }
+      });
+
+      document.querySelectorAll(".svg-node").forEach(g => {
+        const gid = g.dataset.id;
+        const rect = g.querySelector("rect");
+        g.style.opacity = connected.has(gid) ? "1" : "0.28";
+        rect.setAttribute("stroke", gid === id ? "var(--primary)" : (connected.has(gid) ? "var(--accent)" : "var(--border)"));
+        rect.setAttribute("stroke-width", gid === id ? "2.6" : "1.5");
+      });
+
+      document.querySelectorAll(".flow-arrow").forEach(p => {
+        const hit = p.dataset.from === id || p.dataset.to === id;
+        p.setAttribute("class", hit ? "flow-arrow flow-arrow-active" : "flow-arrow flow-arrow-dim");
+        p.setAttribute("marker-end", hit ? "url(#arrow-active)" : "url(#arrow)");
+      });
+
+      document.querySelectorAll(".edge-label").forEach(t => {
+        const hit = t.dataset.from === id || t.dataset.to === id;
+        t.style.opacity = hit ? "1" : "0.18";
+        t.setAttribute("font-weight", hit ? "700" : "400");
+        t.setAttribute("fill", hit ? "var(--foreground)" : "var(--muted-foreground)");
+      });
+
+      document.getElementById("detail-badge").textContent = node.tag;
+      document.getElementById("detail-title").textContent = node.title;
+      document.getElementById("detail-size").textContent = node.size;
+      document.getElementById("detail-desc").textContent = node.desc;
+      document.getElementById("detail-repos").innerHTML = node.repos.map(r =>
+        `<span class="px-2 py-1 rounded bg-[var(--content)] border border-[var(--border)]">${r}</span>`
+      ).join("");
+
+      const flowEl = document.getElementById("detail-flow");
+      const parts = [];
+      if (upstream.length) parts.push(`上游输入：${upstream.join("、")}`);
+      if (downstream.length) parts.push(`下游输出：${downstream.join("、")}`);
+      flowEl.textContent = parts.join("  |  ");
+      flowEl.classList.remove("hidden");
+    }
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      document.querySelectorAll(".svg-node").forEach(g => {
+        g.style.opacity = "1";
+        const rect = g.querySelector("rect");
+        rect.setAttribute("stroke", "var(--border)");
+        rect.setAttribute("stroke-width", "1.5");
+      });
+      document.querySelectorAll(".flow-arrow").forEach(p => {
+        p.setAttribute("class", "flow-arrow");
+        p.setAttribute("marker-end", "url(#arrow)");
+      });
+      document.querySelectorAll(".edge-label").forEach(t => {
+        t.style.opacity = "1";
+        t.setAttribute("font-weight", "400");
+        t.setAttribute("fill", "var(--muted-foreground)");
+      });
+      document.getElementById("detail-badge").textContent = "协作核心";
+      document.getElementById("detail-title").textContent = "一图看懂：为什么缺了哪一块都编不出来？";
+      document.getElementById("detail-size").textContent = "最终产物：3.0 GB 签名包";
+      document.getElementById("detail-desc").innerHTML =
+        "<strong>① 设备树</strong>就像「总图纸」，先通过 <code>breakfast fairlady</code> 告诉编译系统要造一台 OnePlus 15T；接着它指挥 <strong>Soong/Ninja</strong> 把 <strong>② OS 底座（PixelOS）</strong> 编成 <code>system/product</code>、把 <strong>③ 闭源驱动（TheMuppets）</strong> 原样按清单塞进 <code>vendor/odm</code>，同时指挥 <strong>Kleaf Bazel</strong> 把 <strong>④ 内核源码（Linux 6.12）</strong> 编成 <code>boot/dtbo/dlkm</code>；中间经过 <code>adapt_fairlady_pixelos17.sh</code> 修掉 QPR2 兼容报错，最后由 <strong>OTA 打包器 + 独立私钥</strong>把所有分区合并签名，产出你的 <code>PixelOS_fairlady-17.2-Choe-20261222-1233.zip</code>！";
+      document.getElementById("detail-repos").innerHTML = "";
+      document.getElementById("detail-flow").classList.add("hidden");
+    });
+
+    renderDiagram();
+  </script>
+</body>
+</html>
