@@ -32,6 +32,45 @@ if [ ! -d "$DEV_DIR" ] || [ ! -d "$COMMON_DIR" ]; then
   exit 1
 fi
 
+# Portable in-place sed (works on both GNU/Linux and BSD/macOS)
+sed_inplace() {
+  if sed --version >/dev/null 2>&1; then
+    sed -i "$@"
+  else
+    sed -i '' "$@"
+  fi
+}
+
+revert_commit_safely() {
+  local repo_dir="$1"
+  local commit="$2"
+  local label="$3"
+  if ! git -C "$repo_dir" merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
+    echo "  $label already absent or not an ancestor."
+    return 0
+  fi
+  # Idempotent check: if the forward patch applies cleanly, the commit is already reverted in working tree
+  if git -C "$repo_dir" diff-tree -p "$commit" | git -C "$repo_dir" apply --check 2>/dev/null; then
+    echo "  $label already reverted in working tree."
+    return 0
+  fi
+  if [ -z "$(git -C "$repo_dir" status --porcelain --untracked-files=no)" ]; then
+    git -C "$repo_dir" revert --no-commit "$commit"
+  else
+    git -C "$repo_dir" diff-tree -p "$commit" | git -C "$repo_dir" apply --reverse
+  fi
+  echo "  Reverted $label"
+}
+
+echo "=== [0/5] Optional: High-refresh flicker test (revert 2026-11-15 panel color mode commits on clean trees) ==="
+if [ "$REVERT_FLICKER" = true ]; then
+  echo "Reverting LineageOS Issue #1310 suspect commits BEFORE sed adaptations..."
+  revert_commit_safely "$DEV_DIR" "844937fe11ad4df5f5261b1ee9053093cb63c87d" "fairlady 844937fe (Set the panel color effect for each color mode)"
+  revert_commit_safely "$COMMON_DIR" "460a14098c432d41f77633292cd25415fda77a23" "sm8850-common 460a1409 (Use the wide color gamut calibration of color modes)"
+else
+  echo "Skipped (pass --revert-flicker-commits to revert 844937fe & 460a1409 for Issue #1310 testing)."
+fi
+
 echo "=== [1/5] Generating custom_fairlady.mk & updating AndroidProducts.mk ==="
 cat <<'EOF' > "$DEV_DIR/custom_fairlady.mk"
 #
@@ -78,10 +117,10 @@ EOF
 
 echo "=== [2/5] Applying QPR2 NXP Weaver2 HAL migration (fairlady + sm8850-common) ==="
 # 2a. fairlady/device.mk: weaver-service.nxp -> weaver2-service.nxp (matches PixelOS infiniti a046bfe)
-sed -i 's/android\.hardware\.weaver-service\.nxp/android.hardware.weaver2-service.nxp/g' "$DEV_DIR/device.mk"
+sed_inplace 's/android\.hardware\.weaver-service\.nxp/android.hardware.weaver2-service.nxp/g' "$DEV_DIR/device.mk"
 
 # 2b. sm8850-common/config.fs: update binary path (matches PixelOS sm8650-common e87d96b10ede)
-sed -i 's|\[vendor/bin/hw/android\.hardware\.weaver-service\.nxp\]|[vendor/bin/hw/android.hardware.weaver2-service.nxp]|g' "$COMMON_DIR/config.fs"
+sed_inplace 's|\[vendor/bin/hw/android\.hardware\.weaver-service\.nxp\]|[vendor/bin/hw/android.hardware.weaver2-service.nxp]|g' "$COMMON_DIR/config.fs"
 
 # 2c. sm8850-common/sepolicy/vendor/file_contexts + BoardConfigCommon.mk
 mkdir -p "$COMMON_DIR/sepolicy/vendor"
@@ -91,7 +130,18 @@ if [ ! -f "$COMMON_DIR/sepolicy/vendor/file_contexts" ] || ! grep -q 'weaver2-se
 fi
 
 if ! grep -q 'BOARD_VENDOR_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/vendor' "$COMMON_DIR/BoardConfigCommon.mk"; then
-  sed -i '/include hardware\/oplus\/sepolicy\/qti\/SEPolicy\.mk/a BOARD_VENDOR_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/vendor' "$COMMON_DIR/BoardConfigCommon.mk"
+  python3 - "$COMMON_DIR/BoardConfigCommon.mk" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+anchor = "include hardware/oplus/sepolicy/qti/SEPolicy.mk"
+line = "BOARD_VENDOR_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/vendor"
+if anchor in s:
+    s = s.replace(anchor, f"{anchor}\n{line}", 1)
+else:
+    s = s.rstrip() + f"\n{line}\n"
+open(p, "w", encoding="utf-8").write(s)
+PY
 fi
 
 echo "=== [3/5] Adapting overlay-lineage -> overlay-custom (removing LineageSDK-only XMLs) ==="
@@ -100,7 +150,7 @@ if [ -d "$DEV_DIR/overlay-lineage" ]; then
   rm -rf "$DEV_DIR/overlay-custom"
   cp -r "$DEV_DIR/overlay-lineage" "$DEV_DIR/overlay-custom"
   rm -rf "$DEV_DIR/overlay-custom/lineage-sdk"
-  sed -i 's|$(LOCAL_PATH)/overlay-lineage|$(LOCAL_PATH)/overlay-custom|g' "$DEV_DIR/device.mk"
+  sed_inplace 's|$(LOCAL_PATH)/overlay-lineage|$(LOCAL_PATH)/overlay-custom|g' "$DEV_DIR/device.mk"
 fi
 
 # In sm8850-common: keep Settings & SystemUI overlays, drop lineage-sdk overlay
@@ -108,7 +158,7 @@ if [ -d "$COMMON_DIR/overlay-lineage" ]; then
   rm -rf "$COMMON_DIR/overlay-custom"
   cp -r "$COMMON_DIR/overlay-lineage" "$COMMON_DIR/overlay-custom"
   rm -rf "$COMMON_DIR/overlay-custom/lineage-sdk"
-  sed -i 's|$(LOCAL_PATH)/overlay-lineage|$(LOCAL_PATH)/overlay-custom|g' "$COMMON_DIR/common.mk"
+  sed_inplace 's|$(LOCAL_PATH)/overlay-lineage|$(LOCAL_PATH)/overlay-custom|g' "$COMMON_DIR/common.mk"
 fi
 
 echo "=== [3.5/5] Fixing QPR2 libwfdservice audio.common.types V5->V6 & libaudiofoundation_system ==="
@@ -116,8 +166,8 @@ VENDOR_COMMON_DIR="$ROOT_DIR/vendor/oneplus/sm8850-common"
 WFD_SO="$VENDOR_COMMON_DIR/proprietary/system_ext/lib64/libwfdservice.so"
 PATCHELF="$ROOT_DIR/prebuilts/extract-tools/linux-x86/bin/patchelf-0_18"
 if [ -f "$VENDOR_COMMON_DIR/Android.bp" ]; then
-  sed -i 's|"libaudiofoundation",|"libaudiofoundation_system",|g' "$VENDOR_COMMON_DIR/Android.bp"
-  sed -i 's|"android.media.audio.common.types-V5-cpp",|"android.media.audio.common.types-V6-cpp",|g' "$VENDOR_COMMON_DIR/Android.bp"
+  sed_inplace 's|"libaudiofoundation",|"libaudiofoundation_system",|g' "$VENDOR_COMMON_DIR/Android.bp"
+  sed_inplace 's|"android.media.audio.common.types-V5-cpp",|"android.media.audio.common.types-V6-cpp",|g' "$VENDOR_COMMON_DIR/Android.bp"
 fi
 if [ -f "$WFD_SO" ] && [ -x "$PATCHELF" ]; then
   if readelf -d "$WFD_SO" | grep -q 'android\.media\.audio\.common\.types-V5-cpp\.so'; then
@@ -128,7 +178,7 @@ fi
 echo "=== [3.6/5] Fixing OplusDoze PickupSensor wakeUpWithProximityCheck -> wakeUp (PixelOS PowerManager API) ==="
 PICKUP_KT="$ROOT_DIR/hardware/oplus/packages/Doze/src/org/lineageos/settings/doze/PickupSensor.kt"
 if [ -f "$PICKUP_KT" ]; then
-  sed -i 's/powerManager\.wakeUpWithProximityCheck(/powerManager.wakeUp(/g' "$PICKUP_KT"
+  sed_inplace 's/powerManager\.wakeUpWithProximityCheck(/powerManager.wakeUp(/g' "$PICKUP_KT"
 fi
 
 echo "=== [3.7/5] Fixing QPR2 protobuf SONAME in horae (6.33.5 -> 6.33.5-absl20260526) ==="
@@ -216,26 +266,6 @@ fi
 SYS_EXT_PROP="$COMMON_DIR/properties/system_ext.prop"
 if [ -f "$SYS_EXT_PROP" ] && ! grep -q '^persist\.debug\.wfd\.enable=' "$SYS_EXT_PROP"; then
   printf '\n# WFD / Miracast\npersist.debug.wfd.enable=1\n' >> "$SYS_EXT_PROP"
-fi
-
-echo "=== [4/5] Optional: High-refresh flicker test (revert 2026-11-15 panel color mode commits) ==="
-if [ "$REVERT_FLICKER" = true ]; then
-  echo "Reverting LineageOS Issue #1310 suspect commits..."
-  if git -C "$DEV_DIR" merge-base --is-ancestor 844937fe11ad4df5f5261b1ee9053093cb63c87d HEAD 2>/dev/null; then
-    git -C "$DEV_DIR" revert --no-commit 844937fe11ad4df5f5261b1ee9053093cb63c87d
-    echo "  Reverted fairlady 844937fe (Set the panel color effect for each color mode)"
-  else
-    echo "  fairlady 844937fe already absent or not an ancestor."
-  fi
-
-  if git -C "$COMMON_DIR" merge-base --is-ancestor 460a14098c432d41f77633292cd25415fda77a23 HEAD 2>/dev/null; then
-    git -C "$COMMON_DIR" revert --no-commit 460a14098c432d41f77633292cd25415fda77a23
-    echo "  Reverted sm8850-common 460a1409 (Use the wide color gamut calibration of color modes)"
-  else
-    echo "  sm8850-common 460a1409 already absent or not an ancestor."
-  fi
-else
-  echo "Skipped (pass --revert-flicker-commits to revert 844937fe & 460a1409 for Issue #1310 testing)."
 fi
 
 echo "=== [5/5] Summary of modified files ==="

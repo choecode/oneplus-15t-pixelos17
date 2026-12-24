@@ -95,9 +95,31 @@ if [ "$confirm" != "FLASH_FAIR_17" ]; then
 fi
 
 echo "=== [3/3] Flashing Android 17 firmware to --slot=all ==="
+SKIPPED_PARTITIONS=()
 for p in "${PARTITIONS[@]}"; do
   echo ">>> fastboot flash --slot=all $p $FW_DIR/${p}.img"
-  fastboot flash --slot=all "$p" "$FW_DIR/${p}.img"
+  if [ "$p" = "modem" ]; then
+    if ! output="$(fastboot flash --slot=all "$p" "$FW_DIR/${p}.img" 2>&1)"; then
+      echo "$output"
+      if printf '%s\n' "$output" | grep -qi "Operation not permitted"; then
+        echo "WARNING: 'modem' is write-protected in stock fastbootd (Operation not permitted) — skipping and continuing remaining partitions."
+        SKIPPED_PARTITIONS+=("$p")
+        continue
+      fi
+      echo "ERROR: fastboot flash failed on $p (unexpected error)." >&2
+      exit 1
+    else
+      [ -n "$output" ] && echo "$output"
+    fi
+  else
+    fastboot flash --slot=all "$p" "$FW_DIR/${p}.img"
+  fi
 done
 
-echo "ALL ${#PARTITIONS[@]} ANDROID 17 FIRMWARE PARTITIONS FLASHED SUCCESSFULLY!"
+if [ "${#SKIPPED_PARTITIONS[@]}" -eq 0 ]; then
+  echo "ALL ${#PARTITIONS[@]} ANDROID 17 FIRMWARE PARTITIONS FLASHED SUCCESSFULLY!"
+else
+  FLASHED_COUNT=$(( ${#PARTITIONS[@]} - ${#SKIPPED_PARTITIONS[@]} ))
+  echo "${FLASHED_COUNT}/${#PARTITIONS[@]} ANDROID 17 FIRMWARE PARTITIONS FLASHED SUCCESSFULLY (skipped: ${SKIPPED_PARTITIONS[*]})."
+  echo "NOTE: Update 'modem' afterwards via PixelOS Recovery -> Apply update -> adb sideload."
+fi
