@@ -231,7 +231,7 @@ fastboot reboot
 | [rom_build_architecture.html](./rom_build_architecture.html) | 可交互的四大核心元素协作全景图与 GCP 500 GB 磁盘空间分布 |
 | [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | 精简版 GCP 环境配置与命令速查 |
 | [BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) | v1 首次编译时间线、3 处 QPR2 报错修复与静态体检报告 |
-| [DAILY_TUNING_NOTES_20261224.md](./DAILY_TUNING_NOTES_20261224.md) | 刷机后日用深度调优与排障总结（纯系统 CA、FCM 推送、Gemini 1060、ClashMi/LinkedIn 分流、`monkey` 自动旋转坑） |
+| [DAILY_TUNING_NOTES_20261224.md](./DAILY_TUNING_NOTES_20261224.md) | 刷机后日用深度调优与排障总结（纯系统 CA、FCM 推送、Gemini 1060、ClashMi/OpenClash 分流与 DNS 坑、`monkey` 自动旋转、Miracast 死锁、Wi-Fi 联动与刷前 Passkey 备份） |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
 | [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 3 处编译报错修复与 `--revert-flicker-commits`） |

@@ -1,6 +1,6 @@
 # PixelOS 17 QPR2 日用调优、网络分流与排障总结（2026-12-24）
 
-> 本文档整理了 OnePlus 15T（`fairlady` / `PLZ110`）刷入自编译 **PixelOS 17 QPR2** 进入深度日用阶段后的 6 个高频实战议题，涵盖仓库脚本缺陷修复、系统根证书无感注入、国内环境 FCM/通讯推送优化、Gemini 地区报错（Error 1060）与语言/Agent 排查、移动端 ClashMi 分流坑点，以及 Android 自动旋转被“神秘打开”的底层破案。
+> 本文档整理了 OnePlus 15T（`fairlady` / `PLZ110`）刷入自编译 **PixelOS 17 QPR2** 进入深度日用阶段后的 10 个高频实战议题，涵盖仓库脚本缺陷修复、系统根证书无感注入、国内环境 FCM/通讯推送优化、Gemini 地区报错（Error 1060）与语言/Agent 排查、移动端 ClashMi 分流坑点、Android 自动旋转被“神秘打开”的底层破案，以及无线投屏（Google Cast / Miracast 死锁）、软路由 OpenClash DNS `fallback` 与游戏/TikTok 分流、KernelSU Wi-Fi 联动守护脚本和重刷系统前的 Passkey/资产备份清单。
 
 ---
 
@@ -12,6 +12,10 @@
 4. [Gemini Error 1060、Agent 入口与独立云端语言设置](#4-gemini-error-1060agent-入口与独立云端语言设置)
 5. [移动端 ClashMi 5G 打不开 LinkedIn 的 DNS / GeoIP 分流破案](#5-移动端-clashmi-5g-打不开-linkedin-的-dns--geoip-分流破案)
 6. [屏幕自动旋转开关莫名被打开：`adb shell monkey` 陷阱](#6-屏幕自动旋转开关莫名被打开adb-shell-monkey-陷阱)
+7. [无线投屏排查：Google Cast 协议差异与 PixelOS 17 Miracast 死锁破案](#7-无线投屏排查google-cast-协议差异与-pixelos-17-miracast-死锁破案)
+8. [软路由 OpenClash 排障：DNS `fallback` 导致的 `ServFail`、海外游戏与 TikTok 分流](#8-软路由-openclash-排障dns-fallback-导致的-servfail海外游戏与-tiktok-分流)
+9. [KernelSU `service.d` 事件驱动自动化：Wi-Fi SSID 与代理客户端零耗电联动](#9-kernelsu-serviced-事件驱动自动化wi-fi-ssid-与代理客户端零耗电联动)
+10. [重刷系统前的 Passkey 备份规则与类原生专属备份清单](#10-重刷系统前的-passkey-备份规则与类原生专属备份清单)
 
 ---
 
@@ -161,3 +165,93 @@ RotationLockHistory
 - 许多开发者和脚本习惯用 `adb shell monkey -p <package> -c android.intent.category.LAUNCHER 1` 来快速启动 App；
 - **大坑在于**：AOSP 原生 `monkey` 工具在退出收尾阶段会固定注入一次 `MonkeyRotationEvent(ROTATION_0, persist=false)` —— 先 `freezeRotation(0)`，随后同一毫秒调用 `thawRotation()`，**直接把系统自动旋转置为 `USER_ROTATION_FREE`（开启）**，无视用户原先的锁定状态！
 - **避坑规范**：通过 ADB 启动应用时，应使用 `am start` 配合主 Activity（可用 `cmd package resolve-activity --brief <package>` 获取），彻底停用 `monkey` 启动法。
+
+---
+
+## 7. 无线投屏排查：Google Cast 协议差异与 PixelOS 17 Miracast 死锁破案
+
+### 7.1 现象一：PixelOS 快捷开关「投射 / Google Cast」搜不到国产电视
+- **局域网实测结论**：对国产智能电视（如华为智慧屏等）进行 TCP 端口扫描及 SSDP/mDNS 抓包证实，国产电视通常**不开放 Google Cast 协议**（无 `8008`/`8009`/`8443` 端口，亦无 `_googlecast._tcp.local` mDNS 广播），仅提供 **DLNA（UPnP MediaRenderer）** 与 **Miracast（Wi-Fi Direct）**。
+- **使用策略**：
+  - **DLNA 推流**：PixelOS 系统「投射」按钮底层走 GMS Google Cast，无法识别 DLNA；国内视频 App 内部自带 DLNA 投屏可直接搜到，本地/网页视频可用 **Web Video Caster** 或 **BubbleUPnP**；
+  - **想让 Google Cast / Chrome / YouTube 原生识别**：在电视端安装 **AirScreen** 等模拟 Chromecast 接收端（或仅投 YouTube 时用 **SmartTube** 电视代码关联）；
+  - **整机同屏镜像**：开启 PixelOS 内置的高通 **Miracast（无线显示 / WFD）**。
+
+### 7.2 现象二：勾选「启用无线显示」后依然搜不到任何 Miracast 电视
+- **实机取证**：`config_enableWifiDisplay=true` 与高通 `WfdService` / `libwfd*.so` 均已就绪，但切换「启用无线显示」时 `logcat` 报错：
+  ```text
+  E WifiDisplayController: Failed to enable WFD, Invalid mWifiP2pManager
+  ```
+- **源码根因（PixelOS 17 `WifiDisplayController.java` 懒加载 P2P 死锁）**：
+  1. 开机未进入「投射」页（`mScanRequested == false`）时，`retrieveWifiP2pManagerAndChannel()` 在开头因 `!mScanRequested` 直接 `return`，导致连轻量的 `mWifiP2pManager` 句柄都未获取；
+  2. 上层 `updateWfdEnableState()` 判空直接报错退出，跳过了设置 `mWfdInfoSetOnChannelReady = true`；后续打开「投射」页时 `updateScanState()` 要求 `mWfdEnabled || mWfdInfoSetOnChannelReady`，两者均为 `false`，**永远不会发起扫描**；
+  3. 此外 `requestStopScan()` 在退出「投射」页销毁 `mWifiP2pChannel` 后未重置 `mWfdEnabled`，存在第二次进入「投射」页漏发 `setWfdInfo` 的隐患。
+- **临时绕过（当前 v2 免重编生效）**：打开 **设置 → 已连接的设备 → 连接偏好设置 → 投射**，**保持停留在「投射」页面内**（此时 `mScanRequested == true`），点右上角 `⋮` **取消勾选再重新勾选一次「启用无线显示」**，即可当场打破本次开机的死锁并秒扫出 Miracast 电视。
+- **源码彻底根治**：已作为 `[3.8/5]` 幂等补丁合入 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh)（将 `mWifiP2pManager` 获取提到早退判断之前 + `requestStopScan()` 销毁通道时复位状态 + `persist.debug.wfd.enable=1`），编译 v3 时自动生效。
+
+---
+
+## 8. 软路由 OpenClash 排障：DNS `fallback` 导致的 `ServFail`、海外游戏与 TikTok 分流
+
+### 8.1 极隐蔽的全局 DNS `ServFail` 陷阱（PUBG Mobile 国际服 `[4]-[-111]` 根因）
+- **现象**：家庭软路由开启 OpenClash（`fake-ip` + 绕过大陆 IP）后，PUBG Mobile 国际服（`com.tencent.ig`）登录直接报 `当前无网络连接 [4]-[-111]-Android-Google`；软路由抓包发现 `192.168.0.1:53` 对手机连续返回 `ServFail`。
+- **根因链路（Mihomo Debug 日志实锤）**：
+  1. OpenClash 开启「绕过大陆 IP」时会自动向 `fake-ip-filter` 注入 `rule-set:oc-cn-domain`（让大陆域名返回真实 IP）；
+  2. 腾讯海外游戏域名（如 `proximabeta.com`、`igamecj.com`、`intlgame.com`、`gcloudsdk.com`）被 `geosite:cn` 误包含，于是跳过 Fake-IP 进行真实 DNS 解析；
+  3. 国内 `nameserver` 解析出它们的海外 IP 后触发 `fallback-filter`，转查 `fallback`（`dns.google` / `dns.cloudflare.com`）；
+  4. **致命坑点**：若在 OpenClash 的 **自定义 DNS（UCI `openclash.@dns_servers`）** 中启用了 `fallback` DoH 却**未指定代理组（`specific_group`）**，Mihomo 会直接走 WAN 直连 DoH 被墙超时（`context deadline exceeded`），导致所有命中 `fake-ip-filter` 却解析出海外 IP 的域名（包括 `stun.l.google.com` 等）全部返回 **`ServFail`**！
+  5. 同时要注意：当 `openclash.config.enable_custom_dns='1'` 时，直接手改 YAML 的 `dns.fallback` 会在重启时被 UCI 覆盖，必须在 UCI 里给 `fallback` 条目配置 `specific_group`（例如 `uci set openclash.@dns_servers[X].specific_group='🚀 默认代理'`）。
+- **验证效果**：为 `fallback` DoH 绑定代理组重启后，原本全部 `ServFail` 的海外域名与 `stun.l.google.com` 均恢复毫秒级解析。
+
+### 8.2 腾讯海外游戏（PUBG Mobile 国际服）被 `ChinaDomain` 误判直连与地图卡 65%
+- **根因**：`v2fly/domain-list-community` 与 MetaCubeX 的 `geosite:cn` 误收录了大量腾讯海外游戏登录、大厅、资源与地图 CDN 域名，导致走 `DIRECT` 超时或加载地图卡死在 65%。
+- **修复**：在 `RULE-SET,ChinaDomain,DIRECT` **之前**显式将纯海外游戏域名指向低延迟且支持 UDP 的代理组（不触碰 `qq.com`/`tencent.com` 主域，不影响微信/国内应用）：
+  - 核心登录/大厅/资源/地图 CDN：`pubgmobile.com`（含 `.kr`/`.jp`）、`igamecj.com`、`igamepubg.com`、`proximabeta.com`、`intlgame.com`、`gpubgm.com`、`vasdgame.com`、`gamelet.games`、`amsoveasea.com`（地图/资源包 CDN）、`gjacky.com`、`levelinfinite.com`、`midasbuy.com`、`msdkpass.com`、`qcloudgme.com`、`pubg.com`、`krafton.com`；
+  - 海外 GCloud / iTop / 监控：`gameitop.com`、`gcloudsdk.com`、`gcloudcs.com`、`hkgcloudcs.com`、`nagcloudcs.com`、`gcloudsvcs.com`、`gclouddolphin.com`、`tencent-gcloud.com`、`battlecare.net`、`anticheatexpert.com`、`crashsight.wetest.net`、`sg.tux.qq.com`。
+- **注意多端同步**：出门/在办公室若由手机端 ClashMi 接管流量，同样需要在移动端配置中同步上述分流规则（或临时切全局模式验证）。
+
+### 8.3 TikTok 分流与地区专线组对齐
+- **TikTok 避开香港**：在 `ChinaDomain` 与 `ProxyGFWlist` 之前接入 MetaCubeX `geosite/tiktok.mrs`（`RULE-SET,TikTok`）与 `DOMAIN-SUFFIX,byteoversea.com`，指向 **`🇯🇵 日本节点`**（或新加坡节点，按内容偏好选择）。
+- **日本专线子组补齐**：参照香港/新加坡结构，为 `🇯🇵 日本节点` 补建 **`🇯🇵 日本专线`**（`url-test`，过滤正则 `(?i)(日本|JP|Japan).*专线`）作为默认首选，避免 `日本自动` 在白天挑中直连节点、晚高峰发生抖动。
+- **西南地区（昆明）实测参考**：专线延迟排序为 **香港专线（~48–52 ms） < 新加坡专线（~81–106 ms） < 日本专线（~99–110 ms）**；AI 服务与 PUBG 亚服备选优先新加坡专线，TikTok 优先日本专线。
+
+---
+
+## 9. KernelSU `service.d` 事件驱动自动化：Wi-Fi SSID 与代理客户端零耗电联动
+
+### 场景
+在家连软路由 Wi-Fi 时自动关闭手机端代理客户端（如 ClashMi），避免双重代理与额外耗电；出门切换 5G 流量或外部 Wi-Fi 时自动开启代理。
+
+### 实现方案（Netlink 事件驱动，空闲 ~0% CPU）
+将脚本放在 `/data/adb/service.d/wifi_clashmi.sh` 并赋予 `chmod 755`：
+1. **后台化与防重入**：KernelSU 开机拉起时通过 `setsid "$0" --daemon </dev/null >/dev/null 2>&1 &` 脱离启动序列避免阻塞，并写 `/data/adb/wifi_clashmi.pid` 清理旧进程与 `ip monitor` 子进程。
+2. **零轮询事件监听**：等待 `sys.boot_completed=1` 后，使用内核 Netlink 命令 `ip monitor link address` 阻塞监听 `wlan0` 链路与 IP 变化（仅在网络状态变化时 `sleep 2` 防抖后触发检测）。
+3. **精准 SSID 识别与状态去重**：通过 `cmd wifi status` 提取当前连接的 SSID，比对免代理白名单（例如 `DIRECT_SSIDS="HOME_WIFI_1|HOME_WIFI_2"`），并缓存 `LAST_MODE`——仅在 `direct` ↔ `proxy` 实际切换时发广播，**绝不反复覆盖用户的手动开关**：
+   - 命中家庭直连 Wi-Fi → `am broadcast -a com.nebula.clashmi.action.DISCONNECT -n com.nebula.clashmi/.AutomationCommandReceiver`
+   - 离开家庭 Wi-Fi / 切蜂窝流量 → `am broadcast -a com.nebula.clashmi.action.CONNECT -n com.nebula.clashmi/.AutomationCommandReceiver`
+
+---
+
+## 10. 重刷系统前的 Passkey 备份规则与类原生专属备份清单
+
+### 10.1 Passkey（通行密钥）跨刷机保留原则
+- **Google 密码管理工具（PixelOS 默认）**：端到端加密自动云同步，重刷不会丢失，但有两条铁律：
+  1. **必须牢记刷机前的旧锁屏 PIN / 密码**（新系统登录 Google 账号解密云端 Passkey 时强制校验）；
+  2. Google 密码管理器目前不支持明文导出 Passkey 私钥，务必为 Google、GitHub、GCP 等核心账号提前保存**一次性恢复码（Recovery Codes）**，防止新机登录陷入“需旧机验证”死循环。
+- **跨平台密码管理器（Bitwarden / 1Password / Proton Pass）**：刷机党最稳方案，完全独立于 GMS 与本机硬件芯片，重刷任何 ROM 或跨平台都能直接恢复使用。
+- **硬件 StrongBox / TEE 绑定 Passkey**（极少数银行/企业强制本机芯片绑定）：**无法导出，也无法通过 Root 备份恢复**，清数据或换签名后永久失效；刷前务必先添加备用验证方式（TOTP/恢复码），刷后重新绑定。
+
+### 10.2 OnePlus 15T 类原生清数据重刷前必查清单
+> **免清数据提醒**：若仅在**同一套独立签名私钥**下升级自编 ROM（如 PixelOS 17 v2 → v3），只需 `adb reboot recovery` → `adb sideload`，**保留全部用户数据与 `/data/adb/`**，刷完用新版 `init_boot.img` 重新修补 KernelSU LKM 即可；仅跨 ROM 或换签名时需要做全量清理前备份。
+
+- [ ] **底层救命分区（永久加密存电脑/NAS 一次即可）**：`/dev/block/by-name/{persist,modemst1,modemst2,fsg,ocdt}`；
+- [ ] **ROM 签名私钥**：`~/.android-certs` 与 `vendor/lineage-priv/keys`；
+- [ ] **2FA 身份验证器**：确认 Google Authenticator 等已开启云同步，并**额外导出离线迁移二维码**加密留底；
+- [ ] **Passkey 恢复凭据**：记牢当前锁屏密码 + 核心账号一次性恢复码；
+- [ ] **微信聊天记录**：优先用电脑版微信「备份与恢复」，不依赖 Root 打包；
+- [ ] **`/data/adb/` 专属定制资产**：
+  - `service.d/` 联动脚本（如 `wifi_clashmi.sh`）；
+  - 自制 KernelSU 模块（如自定义开机动画、个性化配置模块、私有 CA 证书目录等）；
+  - 代理客户端（ClashMi）订阅链接与自定义分流覆写规则；
+  - Vector / LSPosed 已启用模块清单、作用域及模块内导出配置（如 SMSCode 规则）；
+- [ ] **个人与开发数据**：Termux 主目录、常用本地工具数据与 `/sdcard/{DCIM,Download,Documents,Pictures}` 等目录。
