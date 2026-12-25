@@ -11,6 +11,7 @@ branding/
 # Large ROM zips, partition images, and temporary tools
 out_fairlady/
 out_fairlady_v2/
+out_fairlady_v3/
 kernelsu/
 *.zip
 *.img

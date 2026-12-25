@@ -268,6 +268,64 @@ if [ -f "$SYS_EXT_PROP" ] && ! grep -q '^persist\.debug\.wfd\.enable=' "$SYS_EXT
   printf '\n# WFD / Miracast\npersist.debug.wfd.enable=1\n' >> "$SYS_EXT_PROP"
 fi
 
+echo "=== [3.9/5] Applying BTI-safe LineageOS Gerrit #515645 (fairlady 50MP UHR camera.oemlayer.v2.so) ==="
+OEMLAYER_SO="$ROOT_DIR/vendor/oneplus/fairlady/proprietary/odm/lib64/hw/camera.oemlayer.v2.so"
+LLVM_OBJDUMP="$(ls -1 "$ROOT_DIR"/prebuilts/clang/host/linux-x86/clang-*/bin/llvm-objdump 2>/dev/null | sort -V | tail -n 1 || true)"
+[ -z "$LLVM_OBJDUMP" ] && LLVM_OBJDUMP="$(command -v llvm-objdump || true)"
+if [ -f "$OEMLAYER_SO" ] && [ -n "$LLVM_OBJDUMP" ] && [ -x "$LLVM_OBJDUMP" ]; then
+  python3 - "$OEMLAYER_SO" "$LLVM_OBJDUMP" <<'PY'
+import re, subprocess, sys
+
+so_path, objdump = sys.argv[1], sys.argv[2]
+sym = "_ZN8OemLayer19OStaticMetadataUtil27InitHiResSensorCapabilitiesEP11camera_info"
+
+# SM8850 executes camera.oemlayer.v2.so with ARMv8.5-A BTI + PAC enabled.
+# Upstream Gerrit #515645 replaced `paciasp` (+0) directly with `ret`, which triggers
+# SIGILL (ILL_ILLOPC) on indirect branch entry because `ret` is not a BTI landing pad.
+# BTI-safe patch: +0 = `bti c` (5f 24 03 d5), +4 = `ret` (c0 03 5f d6).
+bti_word = "d503245f"
+ret_word = "d65f03c0"
+paciasp_word = "d503233f"
+bti_ret_bytes = bytes.fromhex("5f 24 03 d5 c0 03 5f d6")
+
+ph = subprocess.check_output([objdump, "-p", so_path], text=True)
+segments = [
+    (int(vaddr, 16), int(off, 16), int(filesz, 16))
+    for off, vaddr, filesz in re.findall(
+        r"LOAD off\s+(0x[0-9a-f]+) vaddr (0x[0-9a-f]+).*\n\s+filesz (0x[0-9a-f]+)",
+        ph,
+    )
+]
+
+dis = subprocess.check_output([objdump, f"--disassemble-symbols={sym}", so_path], text=True)
+insns = []
+for line in dis.splitlines():
+    parts = line.split(maxsplit=2)
+    if len(parts) >= 3 and re.fullmatch(r"[0-9a-fA-F]+:", parts[0]):
+        insns.append((int(parts[0][:-1], 16), parts[1].lower()))
+
+if len(insns) < 2:
+    raise SystemExit("ERROR: Could not disassemble InitHiResSensorCapabilities")
+
+va0, w0 = insns[0]
+_, w1 = insns[1]
+if w0 == bti_word and w1 == ret_word:
+    print("camera.oemlayer.v2.so already patched (BTI-safe: bti c; ret).")
+elif w0 in (paciasp_word, ret_word):
+    file_off = next(
+        va0 - vaddr + off
+        for vaddr, off, filesz in segments
+        if vaddr <= va0 < vaddr + filesz
+    )
+    with open(so_path, "rb+") as f:
+        f.seek(file_off)
+        f.write(bti_ret_bytes)
+    print(f"Patched camera.oemlayer.v2.so at {hex(file_off)} (bti c; ret) for BTI-safe 50MP UHR.")
+else:
+    raise SystemExit(f"ERROR: Unexpected entry instructions {w0}, {w1} in InitHiResSensorCapabilities")
+PY
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"

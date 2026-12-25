@@ -232,9 +232,10 @@ fastboot reboot
 | [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | 精简版 GCP 环境配置与命令速查 |
 | [BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) | v1 首次编译时间线、3 处 QPR2 报错修复与静态体检报告 |
 | [DAILY_TUNING_NOTES_20261224.md](./DAILY_TUNING_NOTES_20261224.md) | 刷机后日用深度调优与排障总结（纯系统 CA、FCM 推送、Gemini 1060、ClashMi/OpenClash 分流与 DNS 坑、`monkey` 自动旋转、Miracast 死锁、Wi-Fi 联动与刷前 Passkey 备份） |
+| [DAILY_TUNING_NOTES_20261225.md](./DAILY_TUNING_NOTES_20261225.md) | v3 构建与无损保数据升级实录、独家 ARM64 BTI 50MP 相机修复、Play Integrity 三绿验证、抖音/TikTok 误杀破案、双软路由统一与国内来电标记方案 |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
-| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 3 处编译报错修复与 `--revert-flicker-commits`） |
+| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁与 `--revert-flicker-commits`） |
 | [scripts/sync_and_build.sh](./scripts/sync_and_build.sh) | 云主机 `tmux` 同步与编译封装脚本 |
 | [scripts/vm_ctl.sh](./scripts/vm_ctl.sh) | 本地 GCP 虚拟机一键启停/拉包/删机脚本（需先 `export GCP_PROJECT=<your-project-id>`） |
 | [scripts/unpack_payload.py](./scripts/unpack_payload.py) | 零依赖纯 Python `payload.bin` 拆包与 SHA256 校验脚本（路线 B 必备） |
