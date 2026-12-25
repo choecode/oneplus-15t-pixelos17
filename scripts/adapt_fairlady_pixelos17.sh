@@ -326,6 +326,185 @@ else:
 PY
 fi
 
+echo "=== [3.10/5] Restoring missing Qualcomm imsvtdaemon (ViLTE / CRBT deadlock fix) ==="
+# Root cause: ColorOS 17 ims.apk calls ServiceManager.waitForService(
+#   "vendor.qti.ImsVtService.IImsVtRequest/ImsVtService") on com.qti.phone's main thread
+# whenever a VoLTE call's callType changes (e.g. CMCC CRBT / ViLTE capability negotiation).
+# Without system_ext/bin/imsvtdaemon, waitForService() blocks forever and deadlocks
+# com.android.phone -> Telecom hangup (VerifyCallStateChangeTransaction timeout).
+# Note: All SELinux rules (vendor_imsvtdaemon, vendor_hal_imsvt_service, vendor_hal_imsrtphal_client)
+# are already present in PixelOS/LineageOS device/qcom/sepolicy & sepolicy_vndr.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IMSVT_SRC="${IMSVT_BLOBS_DIR:-}"
+if [ -z "$IMSVT_SRC" ]; then
+  for cand in "$SCRIPT_DIR/../vendor_blobs/imsvtdaemon" "$ROOT_DIR/vendor_blobs/imsvtdaemon"; do
+    if [ -d "$cand/system_ext" ]; then
+      IMSVT_SRC="$cand"
+      break
+    fi
+  done
+fi
+
+if [ -f "$VENDOR_COMMON_DIR/proprietary/system_ext/bin/imsvtdaemon" ]; then
+  echo "  imsvtdaemon already present in vendor/oneplus/sm8850-common (upstream merged)."
+elif [ -n "$IMSVT_SRC" ] && [ -f "$IMSVT_SRC/system_ext/bin/imsvtdaemon" ]; then
+  echo "  Injecting authentic OnePlus 15T PLZ110_17.0.2.301(CN01) imsvtdaemon blobs from $IMSVT_SRC..."
+  python3 - "$IMSVT_SRC" "$VENDOR_COMMON_DIR" "$COMMON_DIR" <<'PY'
+import hashlib, os, shutil, sys
+
+src_root, vdir, cdir = sys.argv[1], sys.argv[2], sys.argv[3]
+expected = {
+    "system_ext/bin/imsvtdaemon": "1998bbabffc283fc0598a077fcf365b6f24f12dee89eff433b934d7c45dfd820",
+    "system_ext/etc/init/imsvtdaemon.rc": "9fe5820341f02b26d35eed9cc7dc833d67ad483c4cbc3af628baf74095551ef0",
+    "system_ext/etc/seccomp_policy/imsvtdaemon.policy": "e96b6c24a249505f23e7b5114c0c37a5e88c7d07d98afeb0c2a5ebe7fd860ed8",
+    "system_ext/lib64/vendor.qti.ImsVtService-ndk.so": "56669fb09b232eb3c6627a6cd78e5927546303a02bb4ab154a5a384e5660c4e9",
+}
+
+for rel, sha in expected.items():
+    sp = os.path.join(src_root, rel)
+    if not os.path.isfile(sp):
+        raise SystemExit(f"ERROR: Missing blob {sp}")
+    got = hashlib.sha256(open(sp, "rb").read()).hexdigest()
+    if got != sha:
+        raise SystemExit(f"ERROR: SHA-256 mismatch for {rel}: got {got}, expected {sha}")
+    dp = os.path.join(vdir, "proprietary", rel)
+    os.makedirs(os.path.dirname(dp), exist_ok=True)
+    shutil.copy2(sp, dp)
+    os.chmod(dp, 0o755 if rel.endswith("/imsvtdaemon") else 0o644)
+
+# 1. Update device/oneplus/sm8850-common/proprietary-files-phone.txt
+pfp = os.path.join(cdir, "proprietary-files-phone.txt")
+if os.path.isfile(pfp):
+    s = open(pfp, "r", encoding="utf-8").read()
+    if "system_ext/bin/imsvtdaemon" not in s:
+        s = s.replace(
+            "system_ext/app/ImsDataChannelService/ImsDataChannelService.apk\n",
+            "system_ext/app/ImsDataChannelService/ImsDataChannelService.apk\n"
+            "system_ext/bin/imsvtdaemon\n"
+            "system_ext/etc/init/imsvtdaemon.rc\n"
+            "system_ext/etc/seccomp_policy/imsvtdaemon.policy\n",
+            1,
+        )
+        s = s.replace(
+            "system_ext/lib64/vendor.qti.ImsRtpService-V2-ndk.so\n",
+            "system_ext/lib64/vendor.qti.ImsRtpService-V2-ndk.so\n"
+            "system_ext/lib64/vendor.qti.ImsVtService-ndk.so\n",
+            1,
+        )
+        open(pfp, "w", encoding="utf-8").write(s)
+
+# 2. Update vendor/oneplus/sm8850-common/Android.bp
+bp = os.path.join(vdir, "Android.bp")
+bp_txt = open(bp, "r", encoding="utf-8").read()
+stanzas = []
+if 'name: "vendor.qti.ImsVtService-ndk"' not in bp_txt:
+    stanzas.append("""
+cc_prebuilt_library_shared {
+    name: "vendor.qti.ImsVtService-ndk",
+    owner: "oneplus",
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: [
+                "proprietary/system_ext/lib64/vendor.qti.ImsVtService-ndk.so",
+            ],
+            shared_libs: [
+                "libbinder_ndk",
+                "libnativewindow",
+                "libc++",
+                "libc",
+                "libm",
+                "libdl",
+            ],
+        },
+    },
+    compile_multilib: "64",
+    ignore_max_page_size: true,
+    prefer: true,
+    system_ext_specific: true,
+}
+""")
+if 'name: "imsvtdaemon"' not in bp_txt:
+    stanzas.append("""
+cc_prebuilt_binary {
+    name: "imsvtdaemon",
+    owner: "oneplus",
+    target: {
+        android_arm64: {
+            srcs: [
+                "proprietary/system_ext/bin/imsvtdaemon",
+            ],
+            shared_libs: [
+                "liblog",
+                "libcutils",
+                "libdiag_system",
+                "libutils",
+                "libbinder_ndk",
+                "libbinder",
+                "vendor.qti.ImsVtService-ndk",
+                "libavservices_minijail",
+                "libnativewindow",
+                "libgui",
+                "lib-imsvt",
+                "lib-imsvideocodec",
+                "libmediandk",
+                "libdmabufheap",
+                "lib-imsvtutils",
+                "libandroid",
+                "libc++",
+                "libc",
+                "libm",
+                "libdl",
+            ],
+        },
+    },
+    compile_multilib: "64",
+    ignore_max_page_size: true,
+    strip: {
+        none: true,
+    },
+    prefer: true,
+    system_ext_specific: true,
+}
+""")
+if stanzas:
+    open(bp, "w", encoding="utf-8").write(bp_txt.rstrip() + "\n" + "".join(stanzas))
+
+# 3. Update vendor/oneplus/sm8850-common/sm8850-common-vendor.mk
+vmk = os.path.join(vdir, "sm8850-common-vendor.mk")
+vmk_txt = open(vmk, "r", encoding="utf-8").read()
+if "imsvtdaemon.rc" not in vmk_txt:
+    anchor_cf = "PRODUCT_COPY_FILES += \\\n"
+    if anchor_cf not in vmk_txt:
+        raise SystemExit("ERROR: PRODUCT_COPY_FILES anchor not found in sm8850-common-vendor.mk")
+    vmk_txt = vmk_txt.replace(
+        anchor_cf,
+        anchor_cf
+        + "    vendor/oneplus/sm8850-common/proprietary/system_ext/etc/init/imsvtdaemon.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/imsvtdaemon.rc \\\n"
+        + "    vendor/oneplus/sm8850-common/proprietary/system_ext/etc/seccomp_policy/imsvtdaemon.policy:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/seccomp_policy/imsvtdaemon.policy \\\n",
+        1,
+    )
+if "    imsvtdaemon \\" not in vmk_txt:
+    anchor_pk = "    vendor.qti.ImsRtpService-V2-ndk \\\n"
+    if anchor_pk not in vmk_txt:
+        raise SystemExit("ERROR: PRODUCT_PACKAGES anchor not found in sm8850-common-vendor.mk")
+    vmk_txt = vmk_txt.replace(
+        anchor_pk,
+        anchor_pk
+        + "    vendor.qti.ImsVtService-ndk \\\n"
+        + "    imsvtdaemon \\\n",
+        1,
+    )
+open(vmk, "w", encoding="utf-8").write(vmk_txt)
+print("  Injected imsvtdaemon + vendor.qti.ImsVtService-ndk + rc + seccomp policy successfully.")
+PY
+else
+  echo "  WARNING: vendor_blobs/imsvtdaemon not found; skipping imsvtdaemon injection."
+  echo "  Extract the 4 files from OnePlus 15T PLZ110_17.0.2.301(CN01) system_ext into vendor_blobs/imsvtdaemon/."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"

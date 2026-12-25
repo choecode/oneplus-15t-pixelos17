@@ -93,12 +93,17 @@
   - [ ] **编前真机握手验收**：在当前 v2 上点击连接「智慧屏S系列」完成实际 Miracast 音画投屏测试，检查 `adb logcat -d | grep -iE "wfd|avc:"` 是否存在 SELinux 拒权或 `libwfdservice` 运行时异常，如有则一并修进 v3。
   - [ ] **v3 刷后回归验证**：重启手机后不切换任何开关，直接进入「投射」页验证是否秒扫出 Miracast 电视，并反复退出/再进入投射页确认第 2 次扫描正常。
 
-### 2. 【P1】合入 LineageOS Gerrit `#515645`（恢复第三方相机 50MP 高像素模式）
+### 2. 【P1】合入 LineageOS Gerrit `#515645`（BTI 安全版：恢复第三方相机 50MP 高像素模式）
 - **根因**：一加闭源 `odm/lib64/hw/camera.oemlayer.v2.so` 中的 `OStaticMetadataUtil::InitHiResSensorCapabilities` 默认抹掉了 `camera.qcom` 上报的 `ULTRA_HIGH_RESOLUTION_SENSOR` 元数据，导致 GCam / Aperture 等第三方 Camera2 应用无法拍摄 50MP。
-- **修复**：已作为 `[3.9/5]` 幂等二进制补丁合入 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh)（将入口指令 `paciasp` 改为 `ret`），编译 v3 时自动生效。
+- **修复**：已作为 `[3.9/5]` 幂等二进制补丁合入 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh)（针对 SM8850 ARMv8.5-A BTI + PAC 保护页改为写入 8 字节 `bti c; ret`，避免上游直接写 `ret` 触发的 `SIGILL` 崩溃循环），v3 实机验证 4 镜头 + `8192×6144` 零崩溃 ✅。
 
 ### 3. 【P1】内置全屏 60fps `SINGULARITY + Google` 开机动画
-- 将 `branding/pixelos17_singularity_bootanimation.zip`（`760×1650` 无裁切全屏、60fps、39.7 MB）直接内置到 v3 的 `/product/media/bootanimation.zip`，刷入 v3 后可移除此前用于覆盖开机动画的 `restore_pixelos_bootanim` KernelSU 模块。
+- 已将 `760×1650` 无裁切全屏 60fps 动画（40 MB）原生编译进 v3 的 `/product/media/bootanimation.zip`，移除 `restore_pixelos_bootanim` KernelSU 模块 ✅。
+
+### 4. 【P0】补齐一加 15T 原厂 `imsvtdaemon`（修复 VoLTE / 视频彩铃 / 切卡挂不断死锁 & 启用 ViLTE）
+- **根因**：`LineageOS/android_device_oneplus_sm8850-common` 漏提 `imsvtdaemon` 4 个文件，导致 `com.qti.phone` 在 VoLTE 媒体类型变更（视频彩铃/ViLTE 协商）时于主线程永久阻塞在 `waitForService("vendor.qti.ImsVtService.IImsVtRequest/ImsVtService")`，拖死 `com.android.phone` 挂断流程。
+- **修复**：从一加 15T 原厂 `PLZ110_17.0.2.301(CN01)` 提取 4 个文件集成进 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) `[3.10/5]`（含 `ignore_max_page_size: true`），v3 最终版实机验证 `init` 懒加载 `vendor.imsvtdaemon`（`u:r:vendor_imsvtdaemon:s0`）注册 `ImsVtService` 成功、0 AVC 拒绝、0 崩溃 ✅。
+- [ ] 可选：向 LineageOS Gerrit `LineageOS/android_device_oneplus_sm8850-common` 提交 4 行 `proprietary-files-phone.txt` 补丁反哺上游。
 
 <details>
 <summary>点击展开：可直接加入 <code>scripts/adapt_fairlady_pixelos17.sh</code> 的 <code>[3.8/5]</code> 幂等补丁代码</summary>

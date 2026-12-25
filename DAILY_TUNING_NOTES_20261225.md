@@ -1,12 +1,12 @@
 # PixelOS 17 QPR2 v3 构建、BTI 50MP 修复与双路由统一排障总结（2026-12-25）
 
-> 本文档记录 2026-12-25 在 OnePlus 15T（`fairlady` / `PLZ110`）上完成的 **PixelOS 17 QPR2 v3 增量保数据升级**、**独家修复 LineageOS 上游 Gerrit `#515645` ARM64 BTI `SIGILL` 崩溃**、**抖音/TikTok 被 AdGuardHome + AdAway 误杀破案** 以及 **家庭/办公双 OpenWrt 软路由统一同步架构**。
+> 本文档记录 2026-12-25 在 OnePlus 15T（`fairlady` / `PLZ110`）上完成的 **PixelOS 17 QPR2 v3 增量保数据升级**、**独家修复 LineageOS 上游 Gerrit `#515645` ARM64 BTI `SIGILL` 崩溃**、**独家补齐一加 15T 原厂 `imsvtdaemon` 根治 VoLTE 视频彩铃/切卡挂不断死锁**、**抖音/TikTok 被 AdGuardHome + AdAway 误杀破案** 以及 **家庭/办公双 OpenWrt 软路由统一同步架构**。
 
 ---
 
 ## 目录
 
-1. [PixelOS 17 QPR2 v3 更新项与独家 ARM64 BTI 50MP 修复](#1-pixelos-17-qpr2-v3-更新项与独家-arm64-bti-50mp-修复)
+1. [PixelOS 17 QPR2 v3 更新项与独家修复（Miracast / BTI 50MP / imsvtdaemon）](#1-pixelos-17-qpr2-v3-更新项与独家修复miracast--bti-50mp--imsvtdaemon)
 2. [v2 → v3 无损保留微信与全部数据升级实录](#2-v2--v3-无损保留微信与全部数据升级实录)
 3. [Play Integrity 三绿全过（STRONG）实测验证与守则](#3-play-integrity-三绿全过strong实测验证与守则)
 4. [抖音个人中心无法加载 + TikTok 无网络联合破案](#4-抖音个人中心无法加载--tiktok-无网络联合破案)
@@ -15,9 +15,9 @@
 
 ---
 
-## 1. PixelOS 17 QPR2 v3 更新项与独家 ARM64 BTI 50MP 修复
+## 1. PixelOS 17 QPR2 v3 更新项与独家修复（Miracast / BTI 50MP / imsvtdaemon）
 
-### v3 新增 3 大特性
+### v3 最终版 4 大核心升级（`PixelOS_fairlady-17.2-Choe-20261225-1014.zip`）
 1. **彻底修复 Miracast（无线显示 / WFD）懒加载 P2P 死锁**（`scripts/adapt_fairlady_pixelos17.sh` `[3.8/5]`）：
    - 在 `WifiDisplayController.java` 中将 `mWifiP2pManager` 获取提前至 `!mScanRequested` 早退之前，并在 `requestStopScan()` 销毁通道时复位 `mWfdEnabled` / `mWfdInfoSetOnChannelReady`，同时在 `system_ext.prop` 追加 `persist.debug.wfd.enable=1`。
    - **实机验证**：开机日志由原先的 `Failed to enable WFD, Invalid mWifiP2pManager` 变为正常的 `Skip setting WFDinfo in P2P IE, channel not yet created. Will set WFD info once channel is available.`，彻底解除死锁。
@@ -32,6 +32,17 @@
    - **实机验证**：相机 HAL 稳跑零崩溃，`dumpsys media.camera` 识别全部 4 颗镜头并完整暴露 `8192 × 6144`（50MP）`pixelArraySizeMaximumResolution` / `availableStreamConfigurationsMaximumResolution` 元数据。
 3. **原生内置 60fps 全屏 `SINGULARITY + Google` 开机动画**：
    - 将 `760×1650` 无裁切 60fps 动画（40 MB）直接编译进 `/product/media/bootanimation.zip`，刷入 v3 后可彻底移除此前用于覆盖动画的 `restore_pixelos_bootanim` KernelSU 模块，节省 `modules.img` 空间并减少 `/product` overlay 挂载。
+4. **补齐一加 15T 原厂 `imsvtdaemon`（根治 VoLTE / 视频彩铃 / 切卡“电话永远挂不断”死锁，原生启用 ViLTE）**（`[3.10/5]`）：
+   - **实机故障现象**：移动卡（CMCC VoLTE）外呼进入回铃后，在通话界面切换 SIM 卡或点击挂断时，通话永久卡在 `DIALING`，每次点击挂断均在 5 秒后超时报错 `VerifyCallStateChangeTransaction timeout (code: 6)`。
+   - **根因取证（`debuggerd -b` + `/dev/binderfs/binder_logs/transactions` + `dmesg`）**：
+     - 回铃瞬间网络下发 `remoteCallProfile` 媒体类型变更（`callType: 7 → 2`，常见于国内移动/电信视频彩铃与 ViLTE 能力协商），高通 `com.qti.phone`（`org.codeaurora.ims/.ImsService`）主线程触发 `ImsVtRequestAidl.initImsVtService()` → 无超时阻塞调用 `ServiceManager.waitForService("vendor.qti.ImsVtService.IImsVtRequest/ImsVtService")`；
+     - `LineageOS/android_device_oneplus_sm8850-common` 的 `proprietary-files-phone.txt` 漏提了高通 SM8850 新拆分出的懒加载 AIDL 守护进程 `imsvtdaemon`（上游已于 12-19 在同平台 `sony/elbe-common` Gerrit `#523152` 与 `oneplus/sm8750-common` `#516101` 补齐，唯独 `oneplus/sm8850-common` 遗漏），导致 `dmesg` 每秒刷屏 `Could not find 'aidl/vendor.qti.ImsVtService.IImsVtRequest/ImsVtService'`、`com.qti.phone` 主线程永久冻死，进而在挂断时把 `com.android.phone` 的 `IImsCallSession.isMultiparty()` Binder 同步调用一起拖入死锁（实测卡死 600+ 秒）。
+   - **彻底修复**：从一加 15T 原厂 ColorOS 17 全量包 `PLZ110_17.0.2.301(CN01)` 精准提取 4 个缺失文件（注意必须用一加原厂库：其 `setFarEndSurface` 参数为 `@nullable` `std::optional<NativeWindow>`，匹配一加 `ims.apk` 协议，同时在 `Android.bp` 为 4KB 页对齐预编译文件添加 `ignore_max_page_size: true`）：
+     - `system_ext/bin/imsvtdaemon`
+     - `system_ext/etc/init/imsvtdaemon.rc`
+     - `system_ext/etc/seccomp_policy/imsvtdaemon.policy`
+     - `system_ext/lib64/vendor.qti.ImsVtService-ndk.so`
+   - **SELinux 与实机验收**：PixelOS/LineageOS 已有全套 `vendor_imsvtdaemon` / `vendor_hal_imsvt_service` / `vendor_hal_imsrtphal_client` 规则无需改动；刷入后实测 `setprop ctl.interface_start aidl/vendor.qti.ImsVtService.IImsVtRequest/ImsVtService`，`init` 在 `u:r:vendor_imsvtdaemon:s0` 域按需拉起 `imsvtdaemon`，`service list` 正常注册 `vendor.qti.ImsVtService.IImsVtRequest/ImsVtService`，全程 0 AVC 拒绝、0 崩溃。
 
 ---
 
