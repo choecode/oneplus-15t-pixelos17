@@ -29,19 +29,18 @@
 - **目标机型**：OnePlus 15T（国行型号 `PLZ110` / `OP64DDL1`，代号 `fairlady`，SoC 高通 SM8850 骁龙 8 Elite Gen 5）
 - **固件底包基线**：`PLZ110_17.0.1.200(CN01)`
 
-### 📦 成品 ROM 下载（v3 最终版 · 已编译签名，开箱即刷）
+### 📦 成品 ROM 下载（v4 最新版 · 已编译签名，开箱即刷）
 
 | 项目 | 说明 |
 |---|---|
-| **下载链接** | [PixelOS_fairlady-17.2-Choe-20261225-1014.zip（Google Drive）](https://drive.google.com/file/d/1mGzFkWvsBWyxcz5yQk3xnnXIVXSw1ATv/view?usp=sharing) |
+| **下载链接（v4）** | [PixelOS_fairlady-17.2-Choe-20261230-0311.zip（Google Drive）](https://drive.google.com/file/d/1MmFQWWyrHV2Fpl0kme6pLHMYoJgWV_Df/view?usp=sharing) |
 | **构建属性** | PixelOS 17 QPR2 (`seventeen-qpr2` / `CP4A.261205.010`) · `user` + `release-keys` 独立签名 · `SELinux Enforcing` · `Linux 6.12.81` |
+| **v4 新增修复** | ① **原生源码修复 Android 17 QPR2 `ImageReader` 漏传 `controlledByApp` 死锁**（根治微信 8.0.80+ 软编 H.265 发视频卡“正在导出”，已提上游 PR [PixelOS-AOSP/android_frameworks_base#4](https://github.com/PixelOS-AOSP/android_frameworks_base/pull/4)）；② **精简集成 15T 实机核验版 `OplusParts`（含简体中文）**：新增「左侧 Plus 键自定义（单击/长按）」「旁路供电（设置 + 快捷磁贴）」「强制 OTG（设置 + 快捷磁贴）」，剔除不兼容的 LTPO 与 Pixel 性能模式，0 SELinux AVC 拒绝 |
 | **v3 新增修复** | ① **补齐原厂 `imsvtdaemon`（`PLZ110_17.0.2.301`）**：根治 VoLTE 视频彩铃 / 切卡“电话永远挂不断”死锁，原生启用 ViLTE；② **BTI 安全版 50MP 相机补丁**（修复上游 `#515645` 在 SM8850 BTI+PAC 下的 `SIGILL` 崩溃，原生暴露 `8192×6144`）；③ **Miracast 无线投屏懒加载 P2P 死锁修复**；④ **原生内置 60fps 全屏 `SINGULARITY + Google` 开机动画** |
-| **历史已含修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、屏下指纹暗光解锁、60↔120Hz 零闪屏、内置 Play Integrity Spoofing（配 keybox 实测 `STRONG` 三绿全过） |
-| **SHA-256 校验** | `241d6e0027e8b6e5e94b01d9c4f6ead0360d86a9748f7fa7352d69639ec24c5f` |
+| **v1–v2 已含修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控（QPR2 protobuf SONAME 修复）、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、`libwfdservice` V6 音频接口适配、屏下指纹暗光解锁、60↔120Hz 零闪屏、内置 Play Integrity Spoofing（配 keybox 实测 `STRONG` 三绿全过） |
+| **SHA-256 校验** | `8e7f62b185b2b805ed34dfa3138f8408188fdca1c762af3b0b6406ebb840808b` |
 
-> **v3 已知上游坑与热修（v4 已原生合入）**：Android 17 QPR2 上游 `WB_MEDIA_MIGRATION` 在 `frameworks/base/core/jni/android_media_ImageReader.cpp:480` 漏传 `controlledByApp` 参数，会导致使用 `ImageReader(maxImages=1)` + EGL 的应用（如微信 8.0.80/8.0.81 软编 H.265 发视频）卡死在“正在导出”（`BufferQueueProducer::waitForBufferRelease`）。[scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) 已集成 `[3.11/5]` 1 行源码补丁（自编 v4 自动内置）；已刷 v3 成品包的用户可用 KernelSU Overlay 模块热修 `/system/lib64/libandroid_runtime.so`（详见 [TODO.md](./TODO.md) 阶段六）。
->
-> **v2 → v3 无损升级提示**：与 v2 使用同一套独立 `releasekey` 签名，直接在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261225-1014.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据；如需 Root，刷完后用新包内 `init_boot.img` 重新修补 KernelSU 刷入当前活动槽位即可。
+> **v2 / v3 → v4 无损升级提示**：与 v2 / v3 使用同一套独立 `releasekey` 签名，刷前如在 v3 装过临时 `fix_imagereader_cba` 模块请先卸载；直接在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261230-0311.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据；如需 Root，刷完后用新包内 `init_boot.img` 重新修补 KernelSU 刷入当前活动槽位即可。
 >
 > **拆包提示**：如需单独提取包内的 `boot.img` / `init_boot.img` / `vendor_boot.img` / `dtbo.img` / `vbmeta.img` / `recovery.img` 或动态分区镜像，直接用本仓库的 `python3 scripts/unpack_payload.py` 拆包即可；刷入前请先核对 `shasum -a 256` 与上方 SHA-256 一致。
 
