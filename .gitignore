@@ -11,9 +11,8 @@ vendor_blobs/
 
 # Large ROM zips, partition images, and temporary tools
 out_fairlady/
-out_fairlady_v2/
-out_fairlady_v3/
-out_fairlady_v3_imsvt/
+out_fairlady_v*/
+cameras/
 kernelsu/
 *.zip
 *.img

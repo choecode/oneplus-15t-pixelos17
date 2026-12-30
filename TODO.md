@@ -4,27 +4,13 @@
 
 ---
 
-## 🎯 当前待办（v5 固件 & 运维 · 共 3 项）
+## 🎯 当前待办（整机备份 & 运维 · 共 2 项）
 
-### 1. 【P1 · v5 固件】将一加 15T 原厂相机（`一加相机` / `com.oplus.camera`）完整内置进 v5 ROM
-- **动机**：已在 v4 上通过 15T 专属 KernelSU 模块（源自 `PLZ110_17.0.2.301(CN01)`，本地留档 `cameras/oplus-camera-fairlady-v1.zip`）跑通原厂取景、人像光圈、人脸追踪（FDManager）、CHI/离线重处理与 Google 相册直跳；**内置进 v5 源码后才能发挥到极致**：无需 2 GB `blobs.img` 叠加挂载、不受 KernelSU `Umount modules` 影响、且可在 `frameworks/av` / `hardware/oplus` / `sepolicy` 源码层原生打通。
-- **v5 源码集成清单（15T 专属，严禁混用 OnePlus 15 `infiniti` 文件）**：
-  - [ ] **内置 `vendor/oplus/camera`（源自 `PLZ110_17.0.2.301`）**：编入 `OplusCamera.apk`（重命名应用标签为 `一加相机` / `OnePlus Camera`，与原生 `Aperture` 并存）、`com.oplus.camera.unit.sdk(.adapter).jar`、`my_product/etc/camera/calibrationCfg.xml` 及 819 个 15T `/odm/{lib64,etc/camera}` 算法库与模型（保留 `LosGalleryFallback` 直跳 Google 相册）。
-  - [ ] **源码层原生打通（替代模块侧绕行）**：
-    - `frameworks/av`：`cameraserver` 原生注入 `com.oplus.packageName` 会话标签与 vendor tag 别名，保留第三方相机（Aperture / 微信）直走高通 HAL 隔离策略；
-    - `hardware/oplus` / `oplus-fwk`：补齐实机验证过的 6 个 ColorOS 17.0.2 桩方法（`OplusHansFreezeManager.requestFastFreeze`、`OplusMaterialUtil.setBaseParams`、`OplusAsyncAnimatorUtils.setRotation`、`OplusCanvas.drawSmoothRoundRect`、`OplusView.setClipExpandSize` / `setShadowClippingEnabled`）及 `SurfaceExtImpl.nativeSetMaxDequeuedBufferCount(JI)I`；
-    - `sepolicy`：将 `sepolicy.rule` 与 `/data/system/camera_rus`、`/data/vendor/{cam_alog,camera_process,camera_rus}` 标签原生合入 `device/oneplus/fairlady/sepolicy`；
-    - **15T 底层库编译期修补**：在提取/构建阶段集成已 100% 命中验证的 5 项修补（`offlinecamera-service-impl.so` SnapAlloc `0x1c→0x2c`、`libEIS.so` `0x2c→0x34`、`libAlgoProcess.so` P010 + `V7`/`V3` `DT_NEEDED`、`CameraHWConfiguration.config` 恢复 `fdSupport=TRUE`、`camera.oemlayer.v2.so` `ZoomDivisionV2` SAT 修复且保留现有 BTI 50MP 补丁）。
-  - [ ] **刷入 v5 前提醒**：卸载 v4 临时使用的 KernelSU 模块 `oplus_camera_los`（避免与内置版重叠），随后全模式实机验收（1x/2x/高像素/人像虚化/自拍/大师/超级防抖视频/微信视频/SELinux `Enforcing` 0 AVC）。
+### 1. 【P1 · 运维】基于 v5 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v5\`）
+- [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v5 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
+- [ ] **用户环境与非游戏应用全量流式备份**（排除 9 个大型游戏，直写 `Administrator@192.168.34.136` `D:` 盘，0 占用 Mac 硬盘）：`/data/adb`、`settings_ssaid.xml`、Wi-Fi/蓝牙/短信/联系人/桌面布局、`/sdcard` 及含 25.7 GB 微信在内的全部 64 个非游戏应用（另建议用 Windows PC 微信官方“备份与恢复”额外留一份跨机通用备份）。
 
-### 2. 【P2 · 后续固件】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
-- **现象（2026-12-26 实机复现）**：双卡场景下手动将默认上网卡从卡 1（电信）切至卡 2（移动 5G）并关闭卡 1 数据后，卡 2 实际已连通 5G 且 `VALIDATED`，但状态栏叠层信号图标右下角持续显示 `!` 且不显示 `5G`（临时规避：开关一次移动数据或飞行模式 2 秒即恢复）。
-- **根因**：切换默认上网卡后 `PhoneSwitcher` 漏发 `notifyPreferredDataSubIdChanged(2)`，导致 SystemUI `Repo.defaultSubId=2` 但 `Repo.activeSubId` 仍卡在旧值 `1`，`StackedMobileIcon` 据此将已关数据的卡 1 当主卡置位 `showExclamation=true`。
-- **待执行**：
-  - [ ] **复现抓日志**：切卡时同步抓 `adb logcat -b radio -b main` 中 `PhoneSwitcher` / `QtiPhoneSwitcher` 评估路径；
-  - [ ] **Telephony / SystemUI 层修复**：核查 `frameworks/opt/telephony` 的 `PhoneSwitcher.onEvaluate()`（确保下发 DDS 回调），并在 `packages/SystemUI` `MobileConnectionsRepositoryImpl` / `StackedMobileIconViewModel` 增加兜底（`activeSubId` 已关数据而 `defaultDataSubId` 已 `VALIDATED` 时以 `defaultDataSubId` 为主卡渲染）。
-
-### 3. 【运维】GCP 编译机账单与预算管理
+### 2. 【运维】GCP 编译机账单与预算管理
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
 
@@ -42,7 +28,7 @@
 <summary>📌 可选进阶研究项（非欠账 Bug，按需自取）</summary>
 
 - **线性马达原厂震感重做（15T 专属）**：参考 `infiniti@7d1e585` 的 `generate_effects.py` 方法，如发现 CLICK/TICK/DOUBLE_CLICK 串味，从 15T 原厂 `odm/etc/vibrator` 重新生成波形表（**严禁直接抄 OnePlus 15 的 816 马达表**）。
-- **阳光激发高亮 / `fusionlight` 滞回 & HBM 时长放宽**：强依赖面板最大背光 dts 与 `hardware/oplus` 配套改动；另可按需放宽 `displayconfig.xml` 中 HBM `timeMaxSecs=300s / timeWindowSecs=1800s` 限流以改善户外强光降亮度。
+- **国内 A-GPS / SUPL 冷启动加速**：默认 `carrier_config` 使用 `supl.google.com:7275`，按需评估给 `box_for_root` 放行或调整国内友好 SUPL。
 - **LineageOS Gerrit 备选观察项**：`#504300`（ADFR/qsync，风险偏高暂不合入）、`#507346`（DT2W 与单击共存，按需）、`#509163` + `#509164`（WLAN MAC 传播/反转，低优先级）。
 - **底层伪回锁备忘（最后备选，非必要勿碰）**：仅当极严苛硬件 Key Attestation 场景必需、且已备份 `persist` 并核实 `PLZ110` 存在不触发 ARB 的可用 `abl` 时再评估；**严禁混用 `PLK110` 任何 `abl`/`efisp` 文件**。
 
@@ -50,7 +36,17 @@
 
 ---
 
-## 📦 已归档历史里程碑（v1 → v4，全部完成 ✅）
+## 📦 已归档历史里程碑（v1 → v5，全部完成 ✅）
+
+<details>
+<summary>✅ 阶段七：v5 构建与无线无缝 OTA 升级（2026-12-30，<code>PixelOS_fairlady-17.2-Choe-20261230-1007-v5.zip</code>）</summary>
+
+- [x] **【P1】原生内置一加 15T 原厂相机（`一加相机` / `com.oplus.camera`，源自 `PLZ110_17.0.2.301`）**：完整集成 172 MB 独立平台签名 `OplusCamera.apk`（含 38 个未压缩 `arm64-v8a` `.so`）、820 个 15T `/odm` 算法库与配置、5 项编译期 HAL/config 修补（保留 BTI 50MP 补丁）及 Android 17 Treble 独立 `opluscamera_app` `coredomain` + 177 条 `same_process_hal_file` 标签（覆盖全部 `/odm/lib64/*.so`、`/odm/lib64/camera/*.so` 及 33 个 `/vendor/lib64/` 相机/图形/编解码依赖）；实机验证 **零 Root 热补、零 KernelSU 相机模块、`SELinux Enforcing` 原生冷启动秒开、0 AVC 拒绝**，与自带 `Aperture` 共存且缩略图直跳 Google 相册。
+- [x] **【P2】户外强光 HBM 放宽**：在 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) `[3.13/5]` 修改 `displayconfig.xml`（`minimumLux: 10000→6000`、`timeMaxSecs: 300→1200`、`timeMinSecs: 60→15`），`dumpsys display` 实机核验生效。
+- [x] **【P2】双卡切上网卡状态栏 `!` / 隐藏 `5G` 修复**：在 `[3.14/5]` 同步修复 SystemUI Legacy（`MobileConnectionsRepositoryImpl.kt`）与 Kairos（`MobileConnectionsRepositoryKairosImpl.kt`）双管线，当 `rawActiveSubId` 无数据而 `defaultDataSubId` 已连通时自动回退至 `defaultDataSubId`。
+- [x] **无线无缝 A/B OTA 升级 + NFC 模块加固**：通过自编原生 `UpdateEngine` Binder 触发器无线将 v5 最终正式版（SHA-256 `152865c420eb2548fdcde9939618212b814dd747f28fac4abdbffa643772109c`）写入闲置 `_a` 槽 + `ksud boot-patch --ota --flash` 原地保留 Root；同步查明并根治 `nfc_uid_clone` 升级后失灵根因（将 `NXP_SET_CONFIG_ALWAYS=0x01` + 启动清理 `libnfc-nxpConfigState.bin` 写入模块，NCI 总线实测 `33 04 43 9F B1 3E` 下发返回 `STATUS_OK`）；GCP 编译机已关停且临时 GCS 桶已删。
+
+</details>
 
 <details>
 <summary>✅ 阶段六：v4 构建与无损保数据升级（2026-12-30，<code>PixelOS_fairlady-17.2-Choe-20261230-0311.zip</code>）</summary>

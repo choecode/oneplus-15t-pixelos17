@@ -749,6 +749,276 @@ else
   echo "  WARNING: packages/apps/OplusParts not found; update .repo/local_manifests/fairlady.xml and re-sync to include OplusParts."
 fi
 
+echo "=== [3.13/5] Relaxing outdoor HBM thresholds in displayconfig.xml ==="
+# Default displayconfig.xml triggers HBM only at >=10000 lux and caps it to 300s (5 min)
+# per 30-min window, causing noticeable outdoor brightness drop in sunlight.
+# Relax to 6000 lux / 1200s max / 15s min while preserving timeWindowSecs=1800 and thermal limits.
+DISPLAYCFG="$DEV_DIR/configs/display/displayconfig.xml"
+if [ -f "$DISPLAYCFG" ]; then
+  python3 - "$DISPLAYCFG" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+repls = [
+    ("<minimumLux>10000</minimumLux>", "<minimumLux>6000</minimumLux>"),
+    ("<timeMaxSecs>300</timeMaxSecs>", "<timeMaxSecs>1200</timeMaxSecs>"),
+    ("<timeMinSecs>60</timeMinSecs>", "<timeMinSecs>15</timeMinSecs>"),
+]
+changed = False
+for old, new in repls:
+    if old in s:
+        s = s.replace(old, new, 1)
+        changed = True
+if changed:
+    open(p, "w", encoding="utf-8").write(s)
+    print("Patched displayconfig.xml HBM (minimumLux=6000, timeMaxSecs=1200, timeMinSecs=15).")
+else:
+    print("displayconfig.xml HBM already patched.")
+PY
+fi
+
+echo "=== [3.14/5] Fixing Dual-SIM stale activeSubId status bar '!' / missing 5G icon ==="
+# On DSDS QTI modems, TelephonyCallback.onActiveDataSubscriptionIdChanged() can report a
+# stale non-default subId whose data is disabled/disconnected while defaultDataSubId is
+# enabled and connected. Fall back to defaultDataSubId in both Legacy and Kairos repos.
+SYSUI_MOBILE_DIR="$ROOT_DIR/frameworks/base/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/data/repository/prod"
+if [ -d "$SYSUI_MOBILE_DIR" ]; then
+  python3 - "$SYSUI_MOBILE_DIR" <<'PY'
+import os, sys
+
+d = sys.argv[1]
+
+# 1. Legacy MobileConnectionsRepositoryImpl.kt
+p1 = os.path.join(d, "MobileConnectionsRepositoryImpl.kt")
+s1 = open(p1, "r", encoding="utf-8").read()
+if "rawActiveMobileDataSubscriptionId" not in s1:
+    s1 = s1.replace(
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel\n",
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel\n"
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState\n",
+        1,
+    )
+    s1 = s1.replace(
+        "import kotlinx.coroutines.flow.distinctUntilChanged\n",
+        "import kotlinx.coroutines.flow.distinctUntilChanged\n"
+        "import kotlinx.coroutines.flow.flatMapLatest\n"
+        "import kotlinx.coroutines.flow.flowOf\n",
+        1,
+    )
+    old_default = """    override val defaultDataSubId: StateFlow<Int?> =
+        broadcastDispatcher
+            .broadcastFlow(
+                IntentFilter(TelephonyManager.ACTION_DEFAULT_DATA_SUBSCRIPTION_CHANGED)
+            ) { intent, _ ->
+                val subId =
+                    intent.getIntExtra(PhoneConstants.SUBSCRIPTION_KEY, INVALID_SUBSCRIPTION_ID)
+                if (subId == INVALID_SUBSCRIPTION_ID) {
+                    null
+                } else {
+                    subId
+                }
+            }
+            .distinctUntilChanged()
+            .logDiffsForTable(
+                tableLogger,
+                LOGGING_PREFIX,
+                columnName = "defaultSubId",
+                initialValue = null,
+            )
+            .onStart {
+                val subId = subscriptionManagerProxy.getDefaultDataSubscriptionId()
+                emit(if (subId == INVALID_SUBSCRIPTION_ID) null else subId)
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), null)"""
+    assert old_default in s1, "defaultDataSubId block not found in MobileConnectionsRepositoryImpl.kt"
+    s1 = s1.replace("\n\n" + old_default, "", 1)
+
+    old_active_hdr = "    override val activeMobileDataSubscriptionId: StateFlow<Int?> =\n"
+    assert old_active_hdr in s1, "activeMobileDataSubscriptionId header not found"
+    s1 = s1.replace(
+        old_active_hdr,
+        old_default + "\n\n    private val rawActiveMobileDataSubscriptionId: StateFlow<Int?> =\n",
+        1,
+    )
+    old_mid = """            .flowOn(bgDispatcher)
+            .distinctUntilChanged()
+            .logDiffsForTable("""
+    new_mid = """            .flowOn(bgDispatcher)
+            .distinctUntilChanged()
+            .stateIn(scope, started = SharingStarted.WhileSubscribed(), null)
+
+    override val activeMobileDataSubscriptionId: StateFlow<Int?> =
+        combine(rawActiveMobileDataSubscriptionId, defaultDataSubId) { activeSubId, defaultSubId ->
+                Pair(activeSubId, defaultSubId)
+            }
+            .flatMapLatest { (activeSubId, defaultSubId) ->
+                if (
+                    activeSubId != null &&
+                        defaultSubId != null &&
+                        activeSubId != defaultSubId
+                ) {
+                    val activeRepo = getOrCreateRepoForSubId(activeSubId)
+                    val defaultRepo = getOrCreateRepoForSubId(defaultSubId)
+                    combine(
+                        activeRepo.dataEnabled,
+                        activeRepo.dataConnectionState,
+                        defaultRepo.dataEnabled,
+                        defaultRepo.dataConnectionState,
+                    ) { activeEnabled, activeState, defaultEnabled, defaultState ->
+                        if (
+                            !activeEnabled &&
+                                activeState != DataConnectionState.Connected &&
+                                defaultEnabled &&
+                                defaultState == DataConnectionState.Connected
+                        ) {
+                            defaultSubId
+                        } else {
+                            activeSubId
+                        }
+                    }
+                } else {
+                    flowOf(activeSubId)
+                }
+            }
+            .distinctUntilChanged()
+            .logDiffsForTable("""
+    assert old_mid in s1, "rawActive tail anchor not found in MobileConnectionsRepositoryImpl.kt"
+    s1 = s1.replace(old_mid, new_mid, 1)
+    open(p1, "w", encoding="utf-8").write(s1)
+    print("Patched MobileConnectionsRepositoryImpl.kt (Dual-SIM activeSubId fallback).")
+else:
+    print("MobileConnectionsRepositoryImpl.kt already patched.")
+
+# 2. Kairos MobileConnectionsRepositoryKairosImpl.kt
+p2 = os.path.join(d, "MobileConnectionsRepositoryKairosImpl.kt")
+s2 = open(p2, "r", encoding="utf-8").read()
+if "rawActiveMobileDataSubscriptionId" not in s2:
+    s2 = s2.replace(
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel\n",
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel\n"
+        "import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState\n",
+        1,
+    )
+    old_kairos_active = """    override val activeMobileDataSubscriptionId: State<Int?> =
+        telephonyManagerState
+            .map { it.first }
+            .also {
+                builder.onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag(
+                                "MobileConnectionsRepositoryKairosImpl.activeMobileDataSubscriptionId"
+                            ),
+                        it,
+                        tableLogger,
+                        LOGGING_PREFIX,
+                        columnName = "activeSubId",
+                    )
+                }
+            }
+
+    override val activeMobileDataRepository: State<MobileConnectionRepositoryKairos?> =
+        combine(activeMobileDataSubscriptionId, mobileConnectionsBySubId) { id, cache -> cache[id] }
+
+"""
+    assert old_kairos_active in s2, "Kairos activeMobileDataSubscriptionId block not found"
+    s2 = s2.replace(old_kairos_active, "", 1)
+
+    kairos_anchor = "    private val carrierConfigChangedEvent: Events<Unit> ="
+    assert kairos_anchor in s2, "Kairos carrierConfigChangedEvent anchor not found"
+    new_kairos_active = """    private val rawActiveMobileDataSubscriptionId: State<Int?> =
+        telephonyManagerState.map { it.first }
+
+    override val activeMobileDataSubscriptionId: State<Int?> =
+        combine(rawActiveMobileDataSubscriptionId, defaultDataSubId, mobileConnectionsBySubId) {
+                activeSubId,
+                defaultSubId,
+                cache ->
+                Triple(activeSubId, defaultSubId, cache)
+            }
+            .flatMap { (activeSubId, defaultSubId, cache) ->
+                val activeRepo = activeSubId?.let { cache[it] }
+                val defaultRepo = defaultSubId?.let { cache[it] }
+                if (
+                    activeSubId != null &&
+                        defaultSubId != null &&
+                        activeSubId != defaultSubId &&
+                        activeRepo != null &&
+                        defaultRepo != null
+                ) {
+                    combine(
+                        activeRepo.dataEnabled,
+                        activeRepo.dataConnectionState,
+                        defaultRepo.dataEnabled,
+                        defaultRepo.dataConnectionState,
+                    ) { activeEnabled, activeState, defaultEnabled, defaultState ->
+                        if (
+                            !activeEnabled &&
+                                activeState != DataConnectionState.Connected &&
+                                defaultEnabled &&
+                                defaultState == DataConnectionState.Connected
+                        ) {
+                            defaultSubId
+                        } else {
+                            activeSubId
+                        }
+                    }
+                } else {
+                    stateOf(activeSubId)
+                }
+            }
+            .also {
+                builder.onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag(
+                                "MobileConnectionsRepositoryKairosImpl.activeMobileDataSubscriptionId"
+                            ),
+                        it,
+                        tableLogger,
+                        LOGGING_PREFIX,
+                        columnName = "activeSubId",
+                    )
+                }
+            }
+
+    override val activeMobileDataRepository: State<MobileConnectionRepositoryKairos?> =
+        combine(activeMobileDataSubscriptionId, mobileConnectionsBySubId) { id, cache -> cache[id] }
+
+"""
+    s2 = s2.replace(kairos_anchor, new_kairos_active + kairos_anchor, 1)
+    open(p2, "w", encoding="utf-8").write(s2)
+    print("Patched MobileConnectionsRepositoryKairosImpl.kt (Dual-SIM activeSubId fallback).")
+else:
+    print("MobileConnectionsRepositoryKairosImpl.kt already patched.")
+PY
+fi
+
+echo "=== [3.15/5] Wiring native OnePlus 15T Stock Camera (OplusCamera) when vendor/oplus/fairlady-camera exists ==="
+if [ -f "$ROOT_DIR/vendor/oplus/fairlady-camera/fairlady-camera.mk" ]; then
+  grep -q "vendor/oplus/fairlady-camera/fairlady-camera.mk" "$DEV_DIR/device.mk" || cat >> "$DEV_DIR/device.mk" <<'EOF'
+
+# OnePlus 15T Stock Camera (PLZ110_17.0.2.301)
+$(call inherit-product-if-exists, vendor/oplus/fairlady-camera/fairlady-camera.mk)
+EOF
+  grep -q "ro.vendor.camera.res.fmq.size" "$DEV_DIR/properties/vendor.prop" || cat >> "$DEV_DIR/properties/vendor.prop" <<'EOF'
+
+# OnePlus Camera (OplusCamera)
+ro.vendor.camera.res.fmq.size=8388608
+persist.vendor.camera.privapp.list=com.oplus.camera
+EOF
+  grep -q "fairlady/sepolicy/vendor" "$DEV_DIR/BoardConfig.mk" || cat >> "$DEV_DIR/BoardConfig.mk" <<'EOF'
+
+# OplusCamera sepolicy
+BOARD_VENDOR_SEPOLICY_DIRS += device/oneplus/fairlady/sepolicy/vendor
+SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += device/oneplus/fairlady/sepolicy/public
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += device/oneplus/fairlady/sepolicy/private
+EOF
+  echo "  OplusCamera vendor wiring verified."
+else
+  echo "  vendor/oplus/fairlady-camera not present; skipping native OplusCamera wiring."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"

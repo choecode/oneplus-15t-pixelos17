@@ -29,18 +29,19 @@
 - **目标机型**：OnePlus 15T（国行型号 `PLZ110` / `OP64DDL1`，代号 `fairlady`，SoC 高通 SM8850 骁龙 8 Elite Gen 5）
 - **固件底包基线**：`PLZ110_17.0.1.200(CN01)`
 
-### 📦 成品 ROM 下载（v4 最新版 · 已编译签名，开箱即刷）
+### 📦 成品 ROM 下载（v5 最新版 · 已编译签名，开箱即刷）
 
 | 项目 | 说明 |
 |---|---|
-| **下载链接（v4）** | [PixelOS_fairlady-17.2-Choe-20261230-0311.zip（Google Drive）](https://drive.google.com/file/d/1MmFQWWyrHV2Fpl0kme6pLHMYoJgWV_Df/view?usp=sharing) |
+| **下载链接（v5）** | [PixelOS_fairlady-17.2-Choe-20261230-1007-v5.zip（Google Drive）](https://drive.google.com/file/d/1bIFtaQXdrEvOWHBMePAx3lbeVHsI9JfM/view?usp=sharing) |
 | **构建属性** | PixelOS 17 QPR2 (`seventeen-qpr2` / `CP4A.261205.010`) · `user` + `release-keys` 独立签名 · `SELinux Enforcing` · `Linux 6.12.81` |
-| **v4 新增修复** | ① **原生源码修复 Android 17 QPR2 `ImageReader` 漏传 `controlledByApp` 死锁**（根治微信 8.0.80+ 软编 H.265 发视频卡“正在导出”，已提上游 PR [PixelOS-AOSP/android_frameworks_base#4](https://github.com/PixelOS-AOSP/android_frameworks_base/pull/4)）；② **精简集成 15T 实机核验版 `OplusParts`（含简体中文）**：新增「左侧 Plus 键自定义（单击/长按）」「旁路供电（设置 + 快捷磁贴）」「强制 OTG（设置 + 快捷磁贴）」，剔除不兼容的 LTPO 与 Pixel 性能模式，0 SELinux AVC 拒绝 |
-| **v3 新增修复** | ① **补齐原厂 `imsvtdaemon`（`PLZ110_17.0.2.301`）**：根治 VoLTE 视频彩铃 / 切卡“电话永远挂不断”死锁，原生启用 ViLTE；② **BTI 安全版 50MP 相机补丁**（修复上游 `#515645` 在 SM8850 BTI+PAC 下的 `SIGILL` 崩溃，原生暴露 `8192×6144`）；③ **Miracast 无线投屏懒加载 P2P 死锁修复**；④ **原生内置 60fps 全屏 `SINGULARITY + Google` 开机动画** |
+| **v5 新增修复** | ① **原生内置一加 15T 原厂相机（`一加相机` / `com.oplus.camera`，源自 `PLZ110_17.0.2.301`）**：完整编入 `/system_ext` + 820 个 15T `/odm` 算法库与标定配置、5 项 ROM 侧 HAL/config 编译期修补、Android 17 Treble 独立 `opluscamera_app` SELinux 域与 177 条 `same_process_hal_file` 标签（**免 Root、免 KernelSU 模块、`SELinux Enforcing` 零 AVC 拒绝直接秒开**），与原生 `Aperture` 并存且缩略图直跳 Google 相册；② **户外强光 HBM 放宽**：`displayconfig.xml` 触发阈值由 `10000 → 6000 lux`、单周期最长时间由 `300s → 1200s`、最短切入时长 `60s → 15s`（保留 1800s 窗口与硬件温控保护）；③ **双卡切上网卡状态栏 `!` / 隐藏 `5G` 修复**：在 SystemUI Legacy 与 Kairos 双管线增加 `activeSubId` 失效回退至已连通 `defaultDataSubId` 逻辑 |
+| **v4 已含修复** | ① 原生源码修复 Android 17 QPR2 `ImageReader` 漏传 `controlledByApp` 死锁（根治微信 8.0.80+ 软编 H.265 发视频卡“正在导出”，PR [PixelOS-AOSP/android_frameworks_base#4](https://github.com/PixelOS-AOSP/android_frameworks_base/pull/4)）；② 精简集成 15T 实机核验版 `OplusParts`（含简体中文）：左侧 Plus 键自定义、旁路供电、强制 OTG |
+| **v3 已含修复** | ① 补齐原厂 `imsvtdaemon`（`PLZ110_17.0.2.301`），根治 VoLTE 彩铃/切卡挂不断死锁并原生启用 ViLTE；② BTI 安全版 50MP 相机补丁（原生暴露 `8192×6144`）；③ Miracast 无线投屏懒加载 P2P 死锁修复；④ 原生内置 60fps 全屏 `SINGULARITY + Google` 开机动画 |
 | **v1–v2 已含修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控（QPR2 protobuf SONAME 修复）、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、`libwfdservice` V6 音频接口适配、屏下指纹暗光解锁、60↔120Hz 零闪屏、内置 Play Integrity Spoofing（配 keybox 实测 `STRONG` 三绿全过） |
-| **SHA-256 校验** | `8e7f62b185b2b805ed34dfa3138f8408188fdca1c762af3b0b6406ebb840808b` |
+| **SHA-256 校验** | `152865c420eb2548fdcde9939618212b814dd747f28fac4abdbffa643772109c` |
 
-> **v2 / v3 → v4 无损升级提示**：与 v2 / v3 使用同一套独立 `releasekey` 签名，刷前如在 v3 装过临时 `fix_imagereader_cba` 模块请先卸载；直接在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261230-0311.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据；如需 Root，刷完后用新包内 `init_boot.img` 重新修补 KernelSU 刷入当前活动槽位即可。
+> **v2 / v3 / v4 → v5 无损升级提示**：与 v2–v4 使用同一套独立 `releasekey` 签名。刷前如曾装过临时相机模块 `oplus_camera_los` 请先卸载；在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261230-1007-v5.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据（已 Root 用户也可直接开机通过 `UpdateEngine` 无缝刷入闲置槽位 + `ksud boot-patch --ota --flash` 一键保留 Root）。
 >
 > **拆包提示**：如需单独提取包内的 `boot.img` / `init_boot.img` / `vendor_boot.img` / `dtbo.img` / `vbmeta.img` / `recovery.img` 或动态分区镜像，直接用本仓库的 `python3 scripts/unpack_payload.py` 拆包即可；刷入前请先核对 `shasum -a 256` 与上方 SHA-256 一致。
 
@@ -240,7 +241,7 @@ fastboot reboot
 | [DAILY_TUNING_NOTES_20261225.md](./DAILY_TUNING_NOTES_20261225.md) | v3 构建与无损保数据升级实录、独家 ARM64 BTI 50MP 相机修复、Play Integrity 三绿验证、抖音/TikTok 误杀破案、双软路由统一与国内来电标记方案 |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
-| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` 精简适配 `[3.12/5]`（Plus 键自定义 + 旁路供电 + 强制 OTG）与 `--revert-flicker-commits`） |
+| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` `[3.12/5]`、户外 HBM 放宽 `[3.13/5]`、双卡 `!`/`5G` 修复 `[3.14/5]`、原生 `OplusCamera` 接入 `[3.15/5]` 与 `--revert-flicker-commits`） |
 | [scripts/sync_and_build.sh](./scripts/sync_and_build.sh) | 云主机 `tmux` 同步与编译封装脚本 |
 | [scripts/vm_ctl.sh](./scripts/vm_ctl.sh) | 本地 GCP 虚拟机一键启停/拉包/删机脚本（需先 `export GCP_PROJECT=<your-project-id>`） |
 | [scripts/unpack_payload.py](./scripts/unpack_payload.py) | 零依赖纯 Python `payload.bin` 拆包与 SHA256 校验脚本（路线 B 必备） |
