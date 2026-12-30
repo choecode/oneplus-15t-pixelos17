@@ -4,18 +4,27 @@
 
 ---
 
-## 🎯 当前待办（v5 固件 & 运维 · 共 2 项）
+## 🎯 当前待办（v5 固件 & 运维 · 共 3 项）
 
-### 1. 【P2 · 后续固件】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
+### 1. 【P1 · v5 固件】将一加 15T 原厂相机（`一加相机` / `com.oplus.camera`）完整内置进 v5 ROM
+- **动机**：已在 v4 上通过 15T 专属 KernelSU 模块（源自 `PLZ110_17.0.2.301(CN01)`，本地留档 `cameras/oplus-camera-fairlady-v1.zip`）跑通原厂取景、人像光圈、人脸追踪（FDManager）、CHI/离线重处理与 Google 相册直跳；**内置进 v5 源码后才能发挥到极致**：无需 2 GB `blobs.img` 叠加挂载、不受 KernelSU `Umount modules` 影响、且可在 `frameworks/av` / `hardware/oplus` / `sepolicy` 源码层原生打通。
+- **v5 源码集成清单（15T 专属，严禁混用 OnePlus 15 `infiniti` 文件）**：
+  - [ ] **内置 `vendor/oplus/camera`（源自 `PLZ110_17.0.2.301`）**：编入 `OplusCamera.apk`（重命名应用标签为 `一加相机` / `OnePlus Camera`，与原生 `Aperture` 并存）、`com.oplus.camera.unit.sdk(.adapter).jar`、`my_product/etc/camera/calibrationCfg.xml` 及 819 个 15T `/odm/{lib64,etc/camera}` 算法库与模型（保留 `LosGalleryFallback` 直跳 Google 相册）。
+  - [ ] **源码层原生打通（替代模块侧绕行）**：
+    - `frameworks/av`：`cameraserver` 原生注入 `com.oplus.packageName` 会话标签与 vendor tag 别名，保留第三方相机（Aperture / 微信）直走高通 HAL 隔离策略；
+    - `hardware/oplus` / `oplus-fwk`：补齐实机验证过的 6 个 ColorOS 17.0.2 桩方法（`OplusHansFreezeManager.requestFastFreeze`、`OplusMaterialUtil.setBaseParams`、`OplusAsyncAnimatorUtils.setRotation`、`OplusCanvas.drawSmoothRoundRect`、`OplusView.setClipExpandSize` / `setShadowClippingEnabled`）及 `SurfaceExtImpl.nativeSetMaxDequeuedBufferCount(JI)I`；
+    - `sepolicy`：将 `sepolicy.rule` 与 `/data/system/camera_rus`、`/data/vendor/{cam_alog,camera_process,camera_rus}` 标签原生合入 `device/oneplus/fairlady/sepolicy`；
+    - **15T 底层库编译期修补**：在提取/构建阶段集成已 100% 命中验证的 5 项修补（`offlinecamera-service-impl.so` SnapAlloc `0x1c→0x2c`、`libEIS.so` `0x2c→0x34`、`libAlgoProcess.so` P010 + `V7`/`V3` `DT_NEEDED`、`CameraHWConfiguration.config` 恢复 `fdSupport=TRUE`、`camera.oemlayer.v2.so` `ZoomDivisionV2` SAT 修复且保留现有 BTI 50MP 补丁）。
+  - [ ] **刷入 v5 前提醒**：卸载 v4 临时使用的 KernelSU 模块 `oplus_camera_los`（避免与内置版重叠），随后全模式实机验收（1x/2x/高像素/人像虚化/自拍/大师/超级防抖视频/微信视频/SELinux `Enforcing` 0 AVC）。
+
+### 2. 【P2 · 后续固件】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
 - **现象（2026-12-26 实机复现）**：双卡场景下手动将默认上网卡从卡 1（电信）切至卡 2（移动 5G）并关闭卡 1 数据后，卡 2 实际已连通 5G 且 `VALIDATED`，但状态栏叠层信号图标右下角持续显示 `!` 且不显示 `5G`（临时规避：开关一次移动数据或飞行模式 2 秒即恢复）。
 - **根因**：切换默认上网卡后 `PhoneSwitcher` 漏发 `notifyPreferredDataSubIdChanged(2)`，导致 SystemUI `Repo.defaultSubId=2` 但 `Repo.activeSubId` 仍卡在旧值 `1`，`StackedMobileIcon` 据此将已关数据的卡 1 当主卡置位 `showExclamation=true`。
 - **待执行**：
   - [ ] **复现抓日志**：切卡时同步抓 `adb logcat -b radio -b main` 中 `PhoneSwitcher` / `QtiPhoneSwitcher` 评估路径；
   - [ ] **Telephony / SystemUI 层修复**：核查 `frameworks/opt/telephony` 的 `PhoneSwitcher.onEvaluate()`（确保下发 DDS 回调），并在 `packages/SystemUI` `MobileConnectionsRepositoryImpl` / `StackedMobileIconViewModel` 增加兜底（`activeSubId` 已关数据而 `defaultDataSubId` 已 `VALIDATED` 时以 `defaultDataSubId` 为主卡渲染）。
 
-### 2. 【运维】GCP 编译机账单与预算管理
-- [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
-- [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
+### 3. 【运维】GCP 编译机账单与预算管理
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
 
@@ -33,8 +42,7 @@
 <summary>📌 可选进阶研究项（非欠账 Bug，按需自取）</summary>
 
 - **线性马达原厂震感重做（15T 专属）**：参考 `infiniti@7d1e585` 的 `generate_effects.py` 方法，如发现 CLICK/TICK/DOUBLE_CLICK 串味，从 15T 原厂 `odm/etc/vibrator` 重新生成波形表（**严禁直接抄 OnePlus 15 的 816 马达表**）。
-- **阳光激发高亮 / `fusionlight` 滞回**：强依赖面板最大背光 dts 与 `hardware/oplus` 配套改动，核实 15T 面板上限后再按需适配。
-- **一加原厂相机（`vendor/oplus/camera`）**：当前内置 `Aperture`（已配 15T `1.0x / 3.5x / 7.0x` + 50MP BTI 安全补丁）+ GCam 已满足日用；原厂相机留作独立进阶项。
+- **阳光激发高亮 / `fusionlight` 滞回 & HBM 时长放宽**：强依赖面板最大背光 dts 与 `hardware/oplus` 配套改动；另可按需放宽 `displayconfig.xml` 中 HBM `timeMaxSecs=300s / timeWindowSecs=1800s` 限流以改善户外强光降亮度。
 - **LineageOS Gerrit 备选观察项**：`#504300`（ADFR/qsync，风险偏高暂不合入）、`#507346`（DT2W 与单击共存，按需）、`#509163` + `#509164`（WLAN MAC 传播/反转，低优先级）。
 - **底层伪回锁备忘（最后备选，非必要勿碰）**：仅当极严苛硬件 Key Attestation 场景必需、且已备份 `persist` 并核实 `PLZ110` 存在不触发 ARB 的可用 `abl` 时再评估；**严禁混用 `PLK110` 任何 `abl`/`efisp` 文件**。
 
