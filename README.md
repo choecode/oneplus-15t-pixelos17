@@ -39,6 +39,8 @@
 | **历史已含修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、屏下指纹暗光解锁、60↔120Hz 零闪屏、内置 Play Integrity Spoofing（配 keybox 实测 `STRONG` 三绿全过） |
 | **SHA-256 校验** | `241d6e0027e8b6e5e94b01d9c4f6ead0360d86a9748f7fa7352d69639ec24c5f` |
 
+> **v3 已知上游坑与热修（v4 已原生合入）**：Android 17 QPR2 上游 `WB_MEDIA_MIGRATION` 在 `frameworks/base/core/jni/android_media_ImageReader.cpp:480` 漏传 `controlledByApp` 参数，会导致使用 `ImageReader(maxImages=1)` + EGL 的应用（如微信 8.0.80/8.0.81 软编 H.265 发视频）卡死在“正在导出”（`BufferQueueProducer::waitForBufferRelease`）。[scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) 已集成 `[3.11/5]` 1 行源码补丁（自编 v4 自动内置）；已刷 v3 成品包的用户可用 KernelSU Overlay 模块热修 `/system/lib64/libandroid_runtime.so`（详见 [TODO.md](./TODO.md) 阶段六）。
+>
 > **v2 → v3 无损升级提示**：与 v2 使用同一套独立 `releasekey` 签名，直接在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261225-1014.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据；如需 Root，刷完后用新包内 `init_boot.img` 重新修补 KernelSU 刷入当前活动槽位即可。
 >
 > **拆包提示**：如需单独提取包内的 `boot.img` / `init_boot.img` / `vendor_boot.img` / `dtbo.img` / `vbmeta.img` / `recovery.img` 或动态分区镜像，直接用本仓库的 `python3 scripts/unpack_payload.py` 拆包即可；刷入前请先核对 `shasum -a 256` 与上方 SHA-256 一致。
@@ -197,6 +199,7 @@ fastboot reboot
    - **LineageOS 私有框架 API 缺失（如 `OplusDoze/PickupSensor.kt` 的 `wakeUpWithProximityCheck`）**：替换为标准 AOSP API（如 4 参数 `powerManager.wakeUp(...)`）。
    - **闭源可执行文件 Protobuf/Abseil SONAME 变更（如 `horae` 缺少 `libprotobuf-cpp-lite-6.33.5.so`）**：**先用 `nm -D <bin> | grep absl` 确认零 `absl::lts_*` 符号引用**（确保 ABI 安全），再用 `patchelf-0_18 --replace-needed` 指向 QPR2 带日期后缀的 SONAME。
    - **Soong `prebuilt_media` 覆盖目标冲突（如替换 `bootanimation.zip`）**：`overrides:` 对同名路径的 `prebuilt_media` 不生效，应直接修改原模块 `Android.bp` 的 `src`（或仅保留单一模块）。
+   - **Android 17 QPR2 上游运行时死锁（`ImageReader` 漏传 `controlledByApp`）**：QPR2 开启 `WB_MEDIA_MIGRATION` 后，`frameworks/base/core/jni/android_media_ImageReader.cpp` 第 480 行 `ctx->setSurface(sp<Surface>::make(gbProducer));` 漏传了第 2 参数 `controlledByApp`（默认 `false`），导致 `BufferQueueProducer` 关闭非阻塞/丢帧保护并减少 1 个 slot，触发微信 8.0.80+ 软编 H.265 发视频在 `BufferQueueProducer::waitForBufferRelease` 永久死锁。改为 `sp<Surface>::make(gbProducer, controlledByApp)` 即可彻底根治（已内置于适配脚本 `[3.11/5]`）。
 
 ---
 
@@ -238,7 +241,7 @@ fastboot reboot
 | [DAILY_TUNING_NOTES_20261225.md](./DAILY_TUNING_NOTES_20261225.md) | v3 构建与无损保数据升级实录、独家 ARM64 BTI 50MP 相机修复、Play Integrity 三绿验证、抖音/TikTok 误杀破案、双软路由统一与国内来电标记方案 |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
-| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁与 `--revert-flicker-commits`） |
+| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁与 `--revert-flicker-commits`） |
 | [scripts/sync_and_build.sh](./scripts/sync_and_build.sh) | 云主机 `tmux` 同步与编译封装脚本 |
 | [scripts/vm_ctl.sh](./scripts/vm_ctl.sh) | 本地 GCP 虚拟机一键启停/拉包/删机脚本（需先 `export GCP_PROJECT=<your-project-id>`） |
 | [scripts/unpack_payload.py](./scripts/unpack_payload.py) | 零依赖纯 Python `payload.bin` 拆包与 SHA256 校验脚本（路线 B 必备） |

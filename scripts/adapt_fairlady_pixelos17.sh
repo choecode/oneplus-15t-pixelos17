@@ -505,6 +505,33 @@ else
   echo "  Extract the 4 files from OnePlus 15T PLZ110_17.0.2.301(CN01) system_ext into vendor_blobs/imsvtdaemon/."
 fi
 
+echo "=== [3.11/5] Fixing Android 17 QPR2 ImageReader controlledByApp=false deadlock (WB_MEDIA_MIGRATION) ==="
+# Root cause: With libgui flag WB_MEDIA_MIGRATION enabled in Android 17 QPR2, ImageReader_init()
+# creates BufferItemConsumer with controlledByApp=true, then wraps gbProducer via
+# sp<Surface>::make(gbProducer) without passing controlledByApp (which defaults to false).
+# BufferQueueProducer::connectCommonLocked() therefore leaves mDequeueBufferCannotBlock=false
+# and mQueueBufferCanDrop=false (and drops the +1 buffer slot), causing apps using
+# ImageReader(maxImages=1) + EGL (e.g. WeChat 8.0.80+ VideoWriter / libwxVcodec2 H.265 export)
+# to deadlock permanently in BufferQueueProducer::waitForBufferRelease().
+IMAGEREADER_CPP="$ROOT_DIR/frameworks/base/core/jni/android_media_ImageReader.cpp"
+if [ -f "$IMAGEREADER_CPP" ]; then
+  python3 - "$IMAGEREADER_CPP" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old = "    ctx->setSurface(sp<Surface>::make(gbProducer));"
+new = "    ctx->setSurface(sp<Surface>::make(gbProducer, controlledByApp));"
+if old in s:
+    s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf-8").write(s)
+    print("Patched android_media_ImageReader.cpp (pass controlledByApp to Surface).")
+elif new in s:
+    print("android_media_ImageReader.cpp already patched.")
+else:
+    raise SystemExit("ERROR: android_media_ImageReader.cpp anchor not found")
+PY
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"

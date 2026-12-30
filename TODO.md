@@ -1,6 +1,6 @@
 # OnePlus 15T (`fairlady` / `PLZ110`) PixelOS 17 实操待办清单
 
-> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2026-12-23
+> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2026-12-30
 
 ---
 
@@ -185,3 +185,33 @@ fi
 ```
 
 </details>
+
+---
+
+## 阶段六：第四版（v4）固件候选待办清单
+> 基于 v3 最终版（`PixelOS_fairlady-17.2-Choe-20261225-1014.zip`）实机日用排查持续收集，待后续统一合入 v4 构建。
+
+### 1. 【P0】修复 Android 17 QPR2 `ImageReader` 漏传 `controlledByApp` 导致微信发视频卡死“正在导出”
+- **现象（2026-12-29~30 实机复现）**：
+  - 微信 8.0.80/8.0.81 发送 1080p 视频（走内置软件 H.265 编码器 `libwxVcodec2.so` 时）必卡在“正在导出”，`/data/data/com.tencent.mm/cache/mux/tempVideoFile_*.h265` 恒为 0 字节，`tempAudioFile_*.aac` 正常（24 KB），微信每 30 秒重试并泄漏卡死线程；走 H.264 硬件编码 `c2.qti.avc.encoder` 的少量短视频正常。
+- **根因定位（`logcat` + `/data/anr/trace_13~15` + `PixelOS frameworks/base` + `/system/lib64/libandroid_runtime.so` 反汇编 100% 实锤）**：
+  - 微信软编 H.265 链路通过 OpenGL ES 将帧渲染到 `maxImages=1` 的 `ImageReader`（`ImageReader-540x960f1m1` / `ImageReader-135x1440f1m1`）再回读给 `libwxVcodec2.so`。
+  - Android 17 QPR2 开启 `com.android.graphics.libgui.flags.wb_media_migration` 后，`frameworks/base/core/jni/android_media_ImageReader.cpp:480` 的新路径写成了 `ctx->setSurface(sp<Surface>::make(gbProducer));`，**漏传第 2 参数 `controlledByApp`**（默认 `false`），与旧路径 `android_view_Surface_createFromIGraphicBufferProducer` 显式传 `true` 行为不一致；反汇编实机 `/system/lib64/libandroid_runtime.so` 在 `0x19f30c` 实锤为 `mov w2, wzr`（传 `0`）。
+  - 导致 `BufferQueueProducer::connectCommonLocked()` 中 `mConsumerControlledByApp && producerControlledByApp` 为假：`mDequeueBufferCannotBlock` 和 `mQueueBufferCanDrop` 全部退化为 `false`，`maxImages=1` 槽位从 3 个缩水为 2 个，微信 `VideoWriter` 在 `GLES20.glClear -> eglSubDriverAndroid -> BufferQueueProducer::waitForBufferRelease` 永久死锁。
+- **v3 实机热修与 v4 原生合入清单**：
+  - [x] **v3 临时热修（已实机验证根治 ✅）**：通过可逆 KernelSU Overlay 模块 `fix_imagereader_cba` 将 `/system/lib64/libandroid_runtime.so` 偏移 `0x19f30c`（全库唯一调用点 `ImageReader_init`）的 4 字节指令由 `mov w2, wzr`（`e2 03 1f 2a`）改为 `mov w2, #0x1`（`22 00 80 52`），设 `u:object_r:system_lib_file:s0` 重启后，微信视频导出秒过。
+  - [x] **v4 源码补丁已集成**：已作为 `[3.11/5]` 幂等补丁合入 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh)（将 `sp<Surface>::make(gbProducer)` 修正为 `sp<Surface>::make(gbProducer, controlledByApp)`）。
+  - [ ] **刷入 v4 后清理**：升级 v4 后在 KernelSU 管理器卸载 `fix_imagereader_cba` 临时模块，并复测微信发 1080p 视频正常。
+  - [ ] **可选反哺上游**：向 PixelOS / LineageOS（`frameworks/base` `seventeen-qpr2` / `lineage-24.2`）提交该 1 行上游 Bug 修复。
+
+### 2. 【P2】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
+- **现象（2026-12-26 实机复现）**：
+  - 双卡场景下手动将默认上网卡从卡 1（中国电信）切换至卡 2（中国移动 5G）并关闭卡 1 移动数据后，卡 2 实际已正常连通 5G 且 `NetworkMonitor` 检测为 `VALIDATED`（外网/国内均正常），但状态栏双卡叠层信号图标右下角持续显示 `!` 感叹号，且不显示 `5G` 标识。
+  - 临时规避：手动开关一次移动数据（或飞行模式 2 秒）即可触发恢复。
+- **根因定位（`dumpsys activity service com.android.systemui` + `dumpsys telephony.registry` + `PhoneSwitcher` 实锤）**：
+  - **底层漏发回调**：切换默认上网卡后 `multi_sim_data_call=2`、`mobile_data2=1`、`mobile_data1=0`、`mobile_data=0`，但 `PhoneSwitcher` 未及时触发 `notifyPreferredDataSubIdChanged(2)`（直到后续重新开关数据才补发 `onDdsSwitchResponse: DDS switch success on phoneId = 1` → `notifyPreferredDataSubIdChanged to 2`）。
+  - **上层状态不同步**：SystemUI `MobileSummaryLog` 中 `Repo.defaultSubId` 已更新为 `2`，但 `Repo.activeSubId` 仍卡在旧值 `1`；Android 17 原生双卡叠层图标 `StackedMobileIcon` 据此将已关数据的卡 1 当作主卡，给整个信号图标置位 `primary.showExclamation=true` / `secondary.showExclamation=true` 并隐藏 `5G` 图标。
+- **v4 拟定排查与修复方向**：
+  - [ ] **复现抓日志**：下次复现切卡时同步抓取 `adb logcat -b radio -b main` 中 `PhoneSwitcher` / `QtiPhoneSwitcher` 评估路径，定位手动切 `defaultDataSubId` 时漏发 DDS 回调的具体分支。
+  - [ ] **Telephony 层修复**：核查 `frameworks/opt/telephony` 中 `PhoneSwitcher.onEvaluate()`（并比对 LineageOS Gerrit 高通 `PhoneSwitcher` / `QtiPhoneSwitcher` DDS 切换补丁），确保用户切换默认数据卡后必然下发并广播 `notifyPreferredDataSubIdChanged`。
+  - [ ] **SystemUI 层兜底**：在 `packages/SystemUI` 的 `MobileConnectionsRepositoryImpl` / `StackedMobileIconViewModel` 中增加校验兜底——当 `activeSubId` 对应 SIM 已关闭移动数据、而 `defaultDataSubId` 处于 `CONNECTED` + `VALIDATED` 时，自动以 `defaultDataSubId` 为主卡渲染，避免误报 `!` 感叹号。
