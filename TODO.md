@@ -4,13 +4,21 @@
 
 ---
 
-## 🎯 当前待办（整机备份 & 运维 · 共 2 项）
+## 🎯 当前待办（整机备份、v6 规划 & 运维 · 共 3 项）
 
 ### 1. 【P1 · 运维】基于 v5 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v5\`）
 - [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v5 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
 - [ ] **用户环境与非游戏应用全量流式备份**（排除 9 个大型游戏，直写 `Administrator@192.168.34.136` `D:` 盘，0 占用 Mac 硬盘）：`/data/adb`、`settings_ssaid.xml`、Wi-Fi/蓝牙/短信/联系人/桌面布局、`/sdcard` 及含 25.7 GB 微信在内的全部 64 个非游戏应用（另建议用 Windows PC 微信官方“备份与恢复”额外留一份跨机通用备份）。
 
-### 2. 【运维】GCP 编译机账单与预算管理
+### 2. 【P2 · v6 固件规划】借鉴 PixelOS 官方 `infiniti`（OnePlus 15）与上游 `sm8850-common` 的 5 项旗舰打磨
+> 原则：严禁直接抄 OnePlus 15（`infiniti`）的屏幕 DBV、816 马达表或相机参数；所有硬件数值必须从 15T（`fairlady` / `PLZ110`）原厂固件与设备树提取。
+- [ ] **Ultra HDR 真高光显示**（参考 `infiniti@0897bdc0`）：在 `device/oneplus/fairlady/configs/display/displayconfig.xml` `<highBrightnessMode>` 中补充 `<sdrHdrRatioMap>`（`2 nits → 8x`、`500 nits → 1.5x`），解锁一加相机拍摄的 Ultra HDR 增益图显示（消除 `mSdrToHdrRatioSpline=null`）。
+- [ ] **高通 GPS XTRA 离线星历通道修复**（合入 `LineageOS/sm8850-common@8df7efa2`）：在 `system_ext.prop` 加入 `persist.vendor.sys.location.xtra.native_download=false`（当前已在机通过 `gps_cn_supl` 模块临时生效），解决 `xtra-daemon` 注册 QCC-V 失败循环。
+- [ ] **解放 35°C CPU 过度温控降频**（参考 `infiniti@ee9dc1e1`）：使用 15T 原厂温控表以 `cpu_limit='boostCeiling'` 重生 `thermal-engine.conf`，改善日常 35–37°C 时超大核被过早锁死在 1632 MHz 的问题，同时保留 ≥43°C 高温保护阶梯。
+- [ ] **15T 原厂强光真 1200+ nits 阳光激发 + `fusionlight` 屏幕漏光补偿**（参考 `infiniti@5603b98f` + `eda23847` + `1cbe216a`）：从 15T 自身设备树与原厂配置提取最大 DBV、HBM nit 曲线及实测白屏漏光值，并配合 `PixelOS-AOSP/android_hardware_oplus` 同步更新 `fusionlight` 滞回。
+- [ ] **15T 线性马达原厂震感波形表重做**（参考 `infiniti@7d1e5856`）：用 `generate_effects.py` 针对 15T 自身 `PLZ110/odm/etc/vibrator` 重新生成 `standard_effect.h` / `primitive_effect.h`，修正 `CLICK`/`TICK`/`DOUBLE_CLICK` 串味；并随下次 `repo sync` 自然合入 `fairlady` COS `11.C.25`（`acab0695`）、`a01872a9` 及 `hardware/oplus`（`02666b4e` / `ca0f13f9`）。
+
+### 3. 【运维】GCP 编译机账单与预算管理
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
 
