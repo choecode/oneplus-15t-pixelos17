@@ -4,7 +4,7 @@
 
 ---
 
-## 🎯 当前待办（v4 固件 & 运维 · 共 3 项）
+## 🎯 当前待办（v4 固件 & 运维 · 共 4 项）
 
 ### 1. 【P0 · v4 固件】ImageReader 漏传 `controlledByApp` 死锁修复收尾（微信发视频卡“正在导出”）
 - **根因（已 100% 实锤）**：Android 17 QPR2 开启 `wb_media_migration` 后，AOSP `ace2e33d96` 在 `frameworks/base/core/jni/android_media_ImageReader.cpp:480` 漏传第 2 参数 `controlledByApp`（默认 `false`），导致 `BufferQueueProducer` 关闭非阻塞/丢帧保护并减少 1 个 slot，触发微信 8.0.80/8.0.81 软编 H.265（`libwxVcodec2.so` + `ImageReader(maxImages=1)` + EGL）在 `BufferQueueProducer::waitForBufferRelease` 永久死锁。
@@ -15,14 +15,27 @@
 - **待执行**：
   - [ ] **刷入 v4 后清理与回归**：升级 v4 后在 KernelSU 管理器卸载 `fix_imagereader_cba` 临时模块，并实测微信发送 1080p 视频正常。
 
-### 2. 【P2 · v4 固件】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
+### 2. 【P1 · v4 固件】`OplusParts` 精简适配验收（左侧 Plus 键自定义 + 旁路供电 + 强制 OTG）
+- **15T 实机内核节点核验（2026-12-30 已实测）**：
+  - ✅ **左侧 Plus 键**：`/dev/input/event0`（`gpio-keys`，scancode `0x02df` = `735`，`gpio-keys.kl` 已有 `key 735 ASSIST`）→ 100% 匹配；
+  - ✅ **旁路供电**：`/sys/class/oplus_chg/battery/mmi_charging_enable`（`system:system`，`vendor_sysfs_usb_supply`）+ `lineagehealth` `IChargingControl` → 100% 匹配；
+  - ✅ **强制 OTG**：`/sys/class/oplus_chg/usb/otg_switch`（`vendor_sysfs_usb_supply`）→ 100% 匹配；
+  - ❌ **LTPO 开关 / 性能模式**：15T 无 `ltpo_enable` 节点且高通 Power HAL 无 Pixel `IPowerExt` → 已自动剔除。
+- **已完成**：
+  - [x] 在 [manifests/fairlady.xml](./manifests/fairlady.xml) 新增 `PixelOS-AOSP/android_packages_apps_OplusParts`（`seventeen-qpr2`）；
+  - [x] 在 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) 新增 `[3.12/5]` 幂等裁剪与接线逻辑（删 `ltpo`/`power` 模块、精简 `init.oplusparts.rc` 与 `sepolicy`、补简体中文翻译、注册 `OPlusFrameworksResTarget` `DeviceKeyHandler`）。
+- **待执行**：
+  - [ ] **编 v4 前同步清单与脚本至 GCP 编译机**：更新 `.repo/local_manifests/fairlady.xml` 与 `~/scripts/adapt_fairlady_pixelos17.sh` 后执行 `repo sync`；
+  - [ ] **刷入 v4 后实机验收**：验证「设置 → 系统 → 手势 → 快捷键 (Plus 键)」单击/长按生效、「设置 → 电池 → 旁路供电」与磁贴生效、强制 OTG 磁贴生效且零 SELinux AVC 拒绝。
+
+### 3. 【P2 · v4 固件】修复双卡切换上网卡后状态栏误报 `!` 感叹号且隐藏 `5G` 图标（`PhoneSwitcher` / `StackedMobileIcon`）
 - **现象（2026-12-26 实机复现）**：双卡场景下手动将默认上网卡从卡 1（电信）切至卡 2（移动 5G）并关闭卡 1 数据后，卡 2 实际已连通 5G 且 `VALIDATED`，但状态栏叠层信号图标右下角持续显示 `!` 且不显示 `5G`（临时规避：开关一次移动数据或飞行模式 2 秒即恢复）。
 - **根因**：切换默认上网卡后 `PhoneSwitcher` 漏发 `notifyPreferredDataSubIdChanged(2)`，导致 SystemUI `Repo.defaultSubId=2` 但 `Repo.activeSubId` 仍卡在旧值 `1`，`StackedMobileIcon` 据此将已关数据的卡 1 当主卡置位 `showExclamation=true`。
 - **待执行**：
   - [ ] **复现抓日志**：切卡时同步抓 `adb logcat -b radio -b main` 中 `PhoneSwitcher` / `QtiPhoneSwitcher` 评估路径；
   - [ ] **Telephony / SystemUI 层修复**：核查 `frameworks/opt/telephony` 的 `PhoneSwitcher.onEvaluate()`（确保下发 DDS 回调），并在 `packages/SystemUI` `MobileConnectionsRepositoryImpl` / `StackedMobileIconViewModel` 增加兜底（`activeSubId` 已关数据而 `defaultDataSubId` 已 `VALIDATED` 时以 `defaultDataSubId` 为主卡渲染）。
 
-### 3. 【运维】GCP 编译机账单与预算管理
+### 4. 【运维】GCP 编译机账单与预算管理
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
 

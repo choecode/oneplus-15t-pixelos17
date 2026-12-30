@@ -57,4 +57,10 @@
            name="TheMuppets/proprietary_vendor_oneplus_sm8850-common"
            remote="github"
            revision="refs/heads/lineage-24.0" />
+
+  <!-- OplusParts (Plus Key customization, Bypass Charging, Force OTG; unsupported LTPO/PowerHAL modules pruned by adapt script) -->
+  <project path="packages/apps/OplusParts"
+           name="PixelOS-AOSP/android_packages_apps_OplusParts"
+           remote="github"
+           revision="refs/heads/seventeen-qpr2" />
 </manifest>

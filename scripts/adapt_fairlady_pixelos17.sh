@@ -532,6 +532,223 @@ else:
 PY
 fi
 
+echo "=== [3.12/5] Adapting OplusParts for fairlady (Plus Key + Bypass Charging + Force OTG) ==="
+# Live hardware verification on OnePlus 15T (fairlady / PLZ110):
+#   - Plus Key: /dev/input/event0 (gpio-keys) scancode 0x02df (735) -> KEYCODE_ASSIST (SUPPORTED)
+#   - Bypass Charging: /sys/class/oplus_chg/battery/mmi_charging_enable + lineagehealth IChargingControl (SUPPORTED)
+#   - Force OTG: /sys/class/oplus_chg/usb/otg_switch (SUPPORTED)
+#   - LTPO toggle: /sys/kernel/oplus_display/ltpo_enable missing (PRUNED)
+#   - Performance Mode: requires Pixel IPowerExt + /vendor/etc/powerhint.json, absent on QTI Power HAL (PRUNED)
+OPLUSPARTS_DIR="$ROOT_DIR/packages/apps/OplusParts"
+if [ -d "$OPLUSPARTS_DIR" ]; then
+  # 1. Prune unsupported LTPO and Pixel-IPowerExt PerformanceMode modules
+  rm -rf "$OPLUSPARTS_DIR/src/org/lineageos/settings/ltpo" \
+         "$OPLUSPARTS_DIR/src/org/lineageos/settings/power"
+
+  python3 - "$OPLUSPARTS_DIR" "$DEV_DIR" <<'PY'
+import os, re, sys
+
+op_dir, dev_dir = sys.argv[1], sys.argv[2]
+
+# 2. Android.bp: drop unused pixel-power-ext-V1-java dependency
+bp_path = os.path.join(op_dir, "Android.bp")
+bp = open(bp_path, "r", encoding="utf-8").read()
+bp_new = re.sub(r'^\s*"//hardware/google/interfaces:pixel-power-ext-V1-java",\n', "", bp, flags=re.M)
+if bp_new != bp:
+    open(bp_path, "w", encoding="utf-8").write(bp_new)
+
+# 3. AndroidManifest.xml: remove PerformanceMode and Ltpo services/providers
+mf_path = os.path.join(op_dir, "AndroidManifest.xml")
+mf = open(mf_path, "r", encoding="utf-8").read()
+for pat in [
+    r'\s*<service[^>]*android:name="\.power\.PerformanceModeTileService"[\s\S]*?</service>',
+    r'\s*<provider[^>]*android:name="\.power\.PerformanceModeEntriesProvider"[\s\S]*?</provider>',
+    r'\s*<service[^>]*android:name="\.ltpo\.LtpoTileService"[\s\S]*?</service>',
+    r'\s*<provider[^>]*android:name="\.ltpo\.LtpoSwitchesProvider"[\s\S]*?</provider>',
+]:
+    mf = re.sub(pat, "", mf)
+open(mf_path, "w", encoding="utf-8").write(mf)
+
+# 4. BootCompletedReceiver.java: keep only BypassCharging, ForceOtg, SettingsEntries
+bcr_path = os.path.join(op_dir, "src/org/lineageos/settings/BootCompletedReceiver.java")
+open(bcr_path, "w", encoding="utf-8").write("""/*
+ * Copyright (C) 2015 The CyanogenMod Project
+ *               2017-2026 The LineageOS Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package org.lineageos.settings;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.util.Log;
+
+import org.lineageos.settings.battery.BypassChargingUtils;
+import org.lineageos.settings.otg.ForceOtgUtils;
+import org.lineageos.settings.utils.SettingsEntries;
+
+public class BootCompletedReceiver extends BroadcastReceiver {
+
+    private static final boolean DEBUG = false;
+    private static final String TAG = "OplusParts";
+
+    @Override
+    public void onReceive(final Context context, Intent intent) {
+        if (DEBUG)
+            Log.d(TAG, "Received boot completed intent");
+        BypassChargingUtils.restoreBypassCharging(context);
+        ForceOtgUtils.restoreForceOtg(context);
+        SettingsEntries.update(context);
+    }
+}
+""")
+
+# 5. SettingsEntries.kt: keep only PlusKey, BypassCharging, ForceOtg
+se_path = os.path.join(op_dir, "src/org/lineageos/settings/utils/SettingsEntries.kt")
+open(se_path, "w", encoding="utf-8").write("""/*
+ * SPDX-FileCopyrightText: 2026 The LineageOS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package org.lineageos.settings.utils
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.util.Log
+import org.lineageos.settings.battery.BypassChargingSwitchesProvider
+import org.lineageos.settings.battery.BypassChargingTileService
+import org.lineageos.settings.battery.BypassChargingUtils
+import org.lineageos.settings.otg.ForceOtgSwitchesProvider
+import org.lineageos.settings.otg.ForceOtgTileService
+import org.lineageos.settings.otg.ForceOtgUtils
+import org.lineageos.settings.pluskey.PlusKeySettingsActivity
+
+object SettingsEntries {
+    private const val TAG = "SettingsEntries"
+    private const val PLUS_KEY_HANDLER = "org.lineageos.settings.pluskey.KeyHandler"
+
+    @JvmStatic
+    fun update(context: Context) {
+        setEnabled(
+            context, PlusKeySettingsActivity::class.java,
+            context.resources.getStringArray(
+                com.android.internal.R.array.config_deviceKeyHandlerClasses
+            ).contains(PLUS_KEY_HANDLER)
+        )
+        val bypassCharging = BypassChargingUtils.isSupported(context)
+        setEnabled(context, BypassChargingSwitchesProvider::class.java, bypassCharging)
+        setEnabled(context, BypassChargingTileService::class.java, bypassCharging)
+        val forceOtg = ForceOtgUtils.isSupported()
+        setEnabled(context, ForceOtgSwitchesProvider::class.java, forceOtg)
+        setEnabled(context, ForceOtgTileService::class.java, forceOtg)
+    }
+
+    private fun setEnabled(context: Context, cls: Class<*>, enabled: Boolean) {
+        val component = ComponentName(context, cls)
+        val state = if (enabled) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        val pm = context.packageManager
+        if (pm.getComponentEnabledSetting(component) == state) return
+        Log.i(TAG, "${cls.simpleName}: ${if (enabled) "shown" else "hidden"}")
+        pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+    }
+}
+""")
+
+# 6. init.oplusparts.rc: keep only otg_switch chown (mmi_charging_enable is already system:system)
+rc_path = os.path.join(op_dir, "init/init.oplusparts.rc")
+open(rc_path, "w", encoding="utf-8").write("""# The charger driver may create its usb nodes after on boot
+on property:sys.boot_completed=1
+    chown system system /sys/class/oplus_chg/usb/otg_switch
+""")
+
+# 7. sepolicy/vendor/system_app.te: keep only vendor_sysfs_usb_supply
+te_path = os.path.join(op_dir, "sepolicy/vendor/system_app.te")
+open(te_path, "w", encoding="utf-8").write("""rw_dir_file(system_app, vendor_sysfs_usb_supply)
+""")
+
+# 8. Add Simplified Chinese translations
+zh_dir = os.path.join(op_dir, "res/values-zh-rCN")
+os.makedirs(zh_dir, exist_ok=True)
+open(os.path.join(zh_dir, "strings.xml"), "w", encoding="utf-8").write("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bypass_charging_title">旁路供电</string>
+    <string name="bypass_charging_summary">插电时绕过电池直接为主板供电，减少发热与损耗。开启后将关闭系统充电上限控制。</string>
+    <string name="bypass_charging_not_supported">此设备不支持旁路供电</string>
+    <string name="bypass_charging_tile_title">旁路供电</string>
+    <string name="force_otg_tile_title">强制 OTG</string>
+    <string name="force_otg_summary">当自动检测失效时强制保持 OTG 供电开启</string>
+    <string name="force_otg_not_supported">此设备不支持强制 OTG</string>
+
+    <string name="plus_key_title">快捷键 (Plus 键)</string>
+    <string name="plus_key_summary">自定义机身左侧物理按键的触发动作</string>
+    <string name="plus_key_single_press_title">单击</string>
+    <string name="plus_key_long_press_title">长按</string>
+
+    <string name="button_general_category_title">反馈</string>
+    <string name="button_vibration_feedback_title">震动反馈</string>
+    <string name="button_vibration_feedback_summary">触发按键动作时提供触感震动</string>
+
+    <string name="action_none">无动作</string>
+    <string name="action_default">启动语音助手</string>
+    <string name="action_cycle_ringer">切换响铃模式（响铃 / 震动 / 静音）</string>
+    <string name="action_torch">开关手电筒</string>
+    <string name="action_dnd">开关勿扰模式</string>
+    <string name="action_camera">打开相机</string>
+    <string name="action_screenshot">截屏</string>
+    <string name="action_mute_media">切换媒体静音</string>
+</resources>
+""")
+
+# 9. Wire BOARD_VENDOR_SEPOLICY_DIRS in fairlady/BoardConfig.mk
+bc_path = os.path.join(dev_dir, "BoardConfig.mk")
+bc = open(bc_path, "r", encoding="utf-8").read()
+se_line = "BOARD_VENDOR_SEPOLICY_DIRS += packages/apps/OplusParts/sepolicy/vendor"
+if se_line not in bc:
+    open(bc_path, "w", encoding="utf-8").write(bc.rstrip() + "\n\n# OplusParts sepolicy\n" + se_line + "\n")
+
+# 10. Wire PRODUCT_PACKAGES in fairlady/device.mk
+dmk_path = os.path.join(dev_dir, "device.mk")
+dmk = open(dmk_path, "r", encoding="utf-8").read()
+if "OplusParts" not in dmk:
+    open(dmk_path, "w", encoding="utf-8").write(
+        dmk.rstrip()
+        + "\n\n# OplusParts (Plus Key, Bypass Charging, Force OTG)\n"
+        + "PRODUCT_PACKAGES += \\\n"
+        + "    OplusParts \\\n"
+        + "    init.oplusparts.rc\n"
+    )
+
+# 11. Register Plus Key DeviceKeyHandler in OPlusFrameworksResTarget static overlay
+cfg_path = os.path.join(dev_dir, "overlay/OPlusFrameworksResTarget/res/values/config.xml")
+cfg = open(cfg_path, "r", encoding="utf-8").read()
+if "config_deviceKeyHandlerClasses" not in cfg:
+    snippet = """
+    <!-- OplusParts Plus Key DeviceKeyHandler (scancode 735 / gpio-keys) -->
+    <string-array name="config_deviceKeyHandlerLibs" translatable="false">
+        <item>/system_ext/priv-app/OplusParts/OplusParts.apk</item>
+    </string-array>
+    <string-array name="config_deviceKeyHandlerClasses" translatable="false">
+        <item>org.lineageos.settings.pluskey.KeyHandler</item>
+    </string-array>
+</resources>"""
+    if "</resources>" not in cfg:
+        raise SystemExit("ERROR: </resources> not found in OPlusFrameworksResTarget config.xml")
+    cfg = cfg.replace("</resources>", snippet, 1)
+    open(cfg_path, "w", encoding="utf-8").write(cfg)
+
+print("Adapted OplusParts (Plus Key + Bypass Charging + Force OTG + zh-rCN) for fairlady.")
+PY
+else
+  echo "  WARNING: packages/apps/OplusParts not found; update .repo/local_manifests/fairlady.xml and re-sync to include OplusParts."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"
