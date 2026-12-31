@@ -1,16 +1,23 @@
 # OnePlus 15T (`fairlady` / `PLZ110`) PixelOS 17 实操待办清单
 
-> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2026-12-31
+> 配合文档：[README.md](./README.md) ｜ 构建报告：[BUILD_REPORT_v1.md](./BUILD_REPORT_v1.md) ｜ 最后更新：2027-01-01
 
 ---
 
 ## 🎯 当前待办（整机备份 & 运维 · 共 2 项）
 
-### 1. 【P1 · 运维】基于 v6 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v6\`）
-- [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v6 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
+### 1. 【P1 · 运维避坑备忘】NXP SN220 固定 NFC UID 模块（`nfc_uid_clone`）持久化铁律
+- [x] **已根治随机 `08:xx` 回退并校验重启脚本（2027-01-01 v7 OTA 重启实机验证自动挂载生效）**：
+  - **根因**：SN220 的 `LA_NFCID1 (0x33)` 为易失寄存器；写在 `NXP_CORE_CONF` 且设 `NXP_SET_CONFIG_ALWAYS=0x01` + 启动删 `libnfc-nxpConfigState.bin` 会触发 9ms 后二次 `CORE_RESET (20 00 01 00)` 把 UID 清回随机 `08:xx:xx:xx`。
+  - **永久生效配置**：改写到 `NXP_CORE_RF_FIELD={ 20, 02, 07, 01, 33, 04, <4字节UID> }`（在 `CORE_RESET` 之后下发且不触发二次 Reset），保持 `NXP_SET_CONFIG_ALWAYS=0x00`，**绝不删除** `libnfc-nxpConfigState.bin`；保留 `skip_mount` + `post-fs-data.sh` 单文件 `mount -o bind` 到 `/vendor/etc/libnfc-nxp.conf`。
+  - **日后维护注意**：(1) `nfc_uid_clone` 位于 `/data/adb/modules/`，OTA 保数据升级后自动保留并重新挂载；(2) 修改挂载文件禁止原地 `sed -i`（换 inode 需 `umount` + `chcon` + 重新 `mount -o bind`）；(3) 每次升级底包 `vendor` 固件后，如 `/vendor/etc/libnfc-nxp.conf` 上游有新增字段，可基于新版文件重新应用上述 2 处修改。
+
+### 2. 【P1 · 运维】基于 v7 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v7\`）
+- [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v7 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
 - [ ] **用户环境与非游戏应用全量流式备份**（排除 9 个大型游戏，直写 `Administrator@192.168.34.136` `D:` 盘，0 占用 Mac 硬盘）：`/data/adb`、`settings_ssaid.xml`、Wi-Fi/蓝牙/短信/联系人/桌面布局、`/sdcard` 及含 25.7 GB 微信在内的全部 64 个非游戏应用（另建议用 Windows PC 微信官方“备份与恢复”额外留一份跨机通用备份）。
 
-### 2. 【运维】GCP 编译机账单与预算管理
+### 3. 【运维】GCP 编译机账单、发版规范与预算管理
+- [x] **固定发版上传规范（严禁走家用宽带上行）**：每次编译完 ROM，直接在 **GCP 编译机内通过 `rclone copyto ... gdrive:OnePlus15T-PixelOS17/<zip> --drive-chunk-size 128M`** 机房直传 Google Drive，传完再关停编译机；手机刷机包单独走临时 GCS 高速拉到 Mac 后 USB/无线推送。
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
 
@@ -36,7 +43,18 @@
 
 ---
 
-## 📦 已归档历史里程碑（v1 → v6，全部完成 ✅）
+## 📦 已归档历史里程碑（v1 → v7，全部完成 ✅）
+
+<details>
+<summary>✅ 阶段九：v7 相机 HAL 稳定性与一加相机全链路深度修复构建、直传 Drive 与无缝 OTA 验收（2027-01-01，<code>PixelOS_fairlady-17.2-Choe-20261231-1647-v7.zip</code>）</summary>
+
+- [x] **【P0】关闭 `OplusHMonitor` 误杀相机 HAL（根治原生 Aperture 60ms 秒退与相机 HAL `SIGABRT`）**：在 [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) `[3.17/5]` 编译期修改 `odm/etc/camera/CameraHWConfiguration.config` 第 32 行 `AllowOplusHealthMoniterAbort = FALSE;`，实机无挂载原生生效。
+- [x] **【P0】修复一加相机自拍人像 `SIGSEGV`（`libAncSegmentSdk.so`）与 NPU FastRPC 权限**：将 `/odm/lib/rfsa/adsp`、`/odm/lib64/aiframe/cdsp` 标注为 `same_process_hal_file`，并在 `opluscamera_app.te` 与 `sm8850` `domain.te` 原生放行 `vendor_qdsp_device` / `vendor_xdsp_device`（`/dev/fastrpc-nsp1000`），`sepolicy_neverallows` 100% 通过。
+- [x] **【P1】修复一加相机拍完点左下角缩略图跳相册耗时 8s → 2s**：补齐 `/data/vendor/camera_process`、`/data/vendor/camera_rus`、`/data/vendor/cam_alog` 的 `vendor_camera_data_file` SELinux 标签。
+- [x] **【P1】抑制 `APS_ALOG` (`libalog.so`) 调试刷日志与高 CPU**：内置零售属性 `ro.build.release_type=true`、`ro.version.confidential=false`、`persist.sys.assert.panic=false`。
+- [x] **GCP 机房直传 Drive + 原生 A/B 无缝 OTA 升级验收**：GCP 编译机内 `rclone` 直传 Google Drive 公开分享后关停编译机（SHA-256 `c0ae37ea9e4c9b890007d2225869f4a0e0052c90eeadb0db358fa56790750477`）；USB 推包经原生 `UpdateEngine` 无缝写入 `_a` 槽 + `ksud boot-patch --ota --flash --kmi android16-6.12` 原地保 Root + 卸载临时相机热修模块 `fix_oplus_cam_hmonitor`，开机 20s 一次点亮，`SELinux Enforcing`、零相机挂载、零 `/system` OverlayFS、`nfc_uid_clone` 自动挂载全项通过。
+
+</details>
 
 <details>
 <summary>✅ 阶段八：v6 旗舰硬件打磨构建、无线无缝 OTA 升级与全项验收（2026-12-31，<code>PixelOS_fairlady-17.2-Choe-20261230-1634-v6.zip</code>）</summary>

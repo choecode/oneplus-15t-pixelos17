@@ -1104,6 +1104,80 @@ if [ -f "$BT_TE" ] && ! grep -q "vendor_ramdump_vendor_data_file" "$BT_TE"; then
   echo "  Added hal_bluetooth_default ramdump sepolicy rules."
 fi
 
+echo "=== [3.17/5] Applying v7 Camera HAL stability + OplusCamera NPU/SELinux/thumbnail latency fixes ==="
+# 1. Disable OplusHMonitor watchdog false-positive HAL SIGABRT
+CAM_HW_CFG="$ROOT_DIR/vendor/oneplus/fairlady/proprietary/odm/etc/camera/CameraHWConfiguration.config"
+if [ -f "$CAM_HW_CFG" ] && grep -qE "AllowOplusHealthMoniterAbort[[:space:]]*=[[:space:]]*TRUE;" "$CAM_HW_CFG"; then
+  sed -i -E 's/(AllowOplusHealthMoniterAbort[[:space:]]*=[[:space:]]*)TRUE;/\1FALSE;/' "$CAM_HW_CFG"
+  echo "  Disabled AllowOplusHealthMoniterAbort in CameraHWConfiguration.config."
+fi
+
+# 2. Label OplusCamera DSP skeleton libs (same_process_hal_file) and vendor camera data dirs (vendor_camera_data_file)
+CAM_FC="$DEV_DIR/sepolicy/vendor/file_contexts"
+if [ -f "$CAM_FC" ] && ! grep -q "/odm/lib/rfsa/adsp" "$CAM_FC"; then
+  cat >> "$CAM_FC" <<'EOF'
+
+# v7: OplusCamera DSP/NPU skeleton libraries loaded via FastRPC / sphal
+/odm/lib/rfsa/adsp(/.*)?                                                u:object_r:same_process_hal_file:s0
+/odm/lib64/aiframe/cdsp(/.*)?                                           u:object_r:same_process_hal_file:s0
+
+# v7: OplusCamera vendor data directories (fixes 8s->2s thumbnail latency and cam_alog denials)
+/data/vendor/camera_process(/.*)?                                       u:object_r:vendor_camera_data_file:s0
+/data/vendor/camera_rus(/.*)?                                           u:object_r:vendor_camera_data_file:s0
+/data/vendor/cam_alog(/.*)?                                             u:object_r:vendor_camera_data_file:s0
+EOF
+  echo "  Updated fairlady sepolicy/vendor/file_contexts for DSP libs & camera_process."
+fi
+
+# 3. Grant opluscamera_app FastRPC NPU/DSP chr_file & skeleton/shell read perms
+CAM_TE="$DEV_DIR/sepolicy/vendor/opluscamera_app.te"
+if [ -f "$CAM_TE" ] && ! grep -q "vendor_qdsp_device" "$CAM_TE"; then
+  cat >> "$CAM_TE" <<'EOF'
+
+# v7: OplusCamera FastRPC NPU/DSP access & skeleton/shell dir/lnk reads
+allow opluscamera_app same_process_hal_file:dir r_dir_perms;
+allow opluscamera_app same_process_hal_file:lnk_file r_file_perms;
+allow opluscamera_app vendor_qdsp_device:chr_file r_file_perms;
+allow opluscamera_app vendor_xdsp_device:chr_file r_file_perms;
+dontaudit opluscamera_app adsprpcd_file:file r_file_perms;
+EOF
+  echo "  Updated fairlady sepolicy/vendor/opluscamera_app.te."
+fi
+
+# 4. Exempt opluscamera_app from QCOM sm8850 domain.te qdsp/xdsp neverallows
+QCOM_DOM_TE="$ROOT_DIR/device/qcom/sepolicy_vndr/sm8850/generic/vendor/common/domain.te"
+if [ -f "$QCOM_DOM_TE" ] && ! grep -q "opluscamera_app" "$QCOM_DOM_TE"; then
+  python3 - "$QCOM_DOM_TE" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old1 = "- hal_audio_default\nuserdebug_or_eng(` -vendor_usta_app')"
+new1 = "- hal_audio_default\n- opluscamera_app\nuserdebug_or_eng(` -vendor_usta_app')"
+assert old1 in s, "xdsp neverallow anchor not found in sm8850 domain.te"
+s = s.replace(old1, new1, 1)
+
+old2 = "neverallow { appdomain - shell userdebug_or_eng(`-vendor_sysmonapp_app_test') } vendor_qdsp_device:chr_file ~{ioctl read};"
+new2 = "neverallow { appdomain - shell - opluscamera_app userdebug_or_eng(`-vendor_sysmonapp_app_test') } vendor_qdsp_device:chr_file ~{ioctl read};"
+assert old2 in s, "qdsp appdomain neverallow anchor not found in sm8850 domain.te"
+s = s.replace(old2, new2, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("  Exempted opluscamera_app in sm8850 domain.te qdsp/xdsp neverallows.")
+PY
+fi
+
+# 5. Suppress OplusCamera APS_ALOG debug busy-loop via MP retail build properties
+FAIR_SYSEXT_PROP="$DEV_DIR/properties/system_ext.prop"
+if [ -f "$FAIR_SYSEXT_PROP" ] && ! grep -q "ro.build.release_type" "$FAIR_SYSEXT_PROP"; then
+  cat >> "$FAIR_SYSEXT_PROP" <<'EOF'
+
+# v7: OplusCamera MP retail flags (suppress APS_ALOG debug busy-loop)
+ro.build.release_type=true
+ro.version.confidential=false
+persist.sys.assert.panic=false
+EOF
+  echo "  Added OplusCamera MP retail flags to fairlady system_ext.prop."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"
