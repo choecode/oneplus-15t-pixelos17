@@ -243,9 +243,10 @@ fastboot reboot
 | [DAILY_TUNING_NOTES_20261224.md](./DAILY_TUNING_NOTES_20261224.md) | 刷机后日用深度调优与排障总结（纯系统 CA、FCM 推送、Gemini 1060、ClashMi/OpenClash 分流与 DNS 坑、`monkey` 自动旋转、Miracast 死锁、Wi-Fi 联动与刷前 Passkey 备份） |
 | [DAILY_TUNING_NOTES_20261225.md](./DAILY_TUNING_NOTES_20261225.md) | v3 构建与无损保数据升级实录、独家 ARM64 BTI 50MP 相机修复、Play Integrity 三绿验证、抖音/TikTok 误杀破案、双软路由统一与国内来电标记方案 |
 | [DAILY_TUNING_NOTES_20261231.md](./DAILY_TUNING_NOTES_20261231.md) | v4–v6 深度排障与硬件打磨实录（微信视频号 `EGLDisplay=0x0` 双份 `libEGL.so` 终极破案、Android 17 `ImageReader` 死锁 PR `#4`、原生一加相机 SELinux 177 条标签、双卡 `!`/`5G` 修复、15T 1210 nits/Ultra HDR/`0809` 马达/温控/GPS XTRA、无线 `UpdateEngine` 无缝 OTA 与 NFC 缓存破案） |
+| [DAILY_TUNING_NOTES_20270101.md](./DAILY_TUNING_NOTES_20270101.md) | v7 相机全链路、NFC SN220 与日用排障踩坑实录（`OplusHMonitor` 看门狗误杀与 Aperture 秒退、一加相机自拍 `SIGSEGV` 与 Treble NPU FastRPC `neverallow` 避坑 + 满血画质核验、缩略图 8s→2s 破案、SN220 固定 NFC UID `CORE_RESET` 与模块挂载三连坑、Google Play 视频 `errorCode 152` 破案、GCP 配额与高速发版流水线） |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
-| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` `[3.12/5]`、户外 HBM 放宽 `[3.13/5]`、双卡 `!`/`5G` 修复 `[3.14/5]`、原生 `OplusCamera` 接入 `[3.15/5]`、v6 15T 硬件打磨 `[3.16/5]` 与 `--revert-flicker-commits`） |
+| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` `[3.12/5]`、户外 HBM 放宽 `[3.13/5]`、双卡 `!`/`5G` 修复 `[3.14/5]`、原生 `OplusCamera` 接入 `[3.15/5]`、v6 15T 硬件打磨 `[3.16/5]`、v7 相机稳定性与一加相机 NPU/SELinux 修复 `[3.17/5]` 与 `--revert-flicker-commits`） |
 | [patches/v6/](./patches/v6/) | v6 一加 15T 原厂参数补丁集（4333 DBV / 1210 nits + Ultra HDR `displayconfig_4333.xml`、15T `0809` 马达波形表 `standard_effect.h` / `primitive_effect.h`、`boostCeiling` 温控表 `thermal-engine.conf`） |
 | [scripts/sync_and_build.sh](./scripts/sync_and_build.sh) | 云主机 `tmux` 同步与编译封装脚本 |
 | [scripts/vm_ctl.sh](./scripts/vm_ctl.sh) | 本地 GCP 虚拟机一键启停/拉包/删机脚本（需先 `export GCP_PROJECT=<your-project-id>`） |
