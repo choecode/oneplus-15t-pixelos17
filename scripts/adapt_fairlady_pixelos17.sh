@@ -1019,6 +1019,91 @@ else
   echo "  vendor/oplus/fairlady-camera not present; skipping native OplusCamera wiring."
 fi
 
+echo "=== [3.16/5] Applying v6 OnePlus 15T hardware tuning (1210 nits HBM, Ultra HDR, 0809 vibrator, boostCeiling thermal, GPS XTRA, BT sepolicy) ==="
+V6_PATCH_DIR="$(cd "$(dirname "$0")/.." && pwd)/patches/v6"
+
+# 1. Kernel DTSI: unlock stock 15T 4333 DBV (1210.25 nits, panel calibrated to 4674 / 1798 nits)
+for dtsi in \
+  "$ROOT_DIR/kernel/oneplus/sm8850-devicetrees/qcom/display/oplus/panel/dsi-panel-AA616-P-7-A0020-dsc-cmd.dtsi" \
+  "$ROOT_DIR/kernel/oneplus/sm8850-devicetrees/qcom/display/oplus/panel/dsi-panel-AC285-P-7-A0020-dsc-cmd.dtsi"; do
+  if [ -f "$dtsi" ]; then
+    sed -i \
+      -e 's/qcom,mdss-dsi-bl-max-level = <4094>;/qcom,mdss-dsi-bl-max-level = <4333>;/' \
+      -e 's/qcom,mdss-brightness-max-level = <4094>;/qcom,mdss-brightness-max-level = <4333>;/' \
+      "$dtsi"
+    echo "  Patched DTSI max DBV 4094->4333: $(basename "$dtsi")"
+  fi
+done
+
+# 2. displayconfig.xml: 1210.25 nits curve + thermalThrottling + Ultra HDR sdrHdrRatioMap + HBM 6000/1200/15
+if [ -f "$V6_PATCH_DIR/displayconfig_4333.xml" ] && [ -f "$DEV_DIR/configs/display/displayconfig.xml" ]; then
+  cp "$V6_PATCH_DIR/displayconfig_4333.xml" "$DEV_DIR/configs/display/displayconfig.xml"
+  echo "  Installed v6 displayconfig.xml (4333 DBV / 1210.25 nits + Ultra HDR + thermal throttling)."
+fi
+
+# 3. OPlusFrameworksResTarget: rescale floats for 4333 DBV and extend auto-brightness lux/nits up to 1210 nits
+OPLUS_FW_CFG="$DEV_DIR/overlay/OPlusFrameworksResTarget/res/values/config.xml"
+if [ -f "$OPLUS_FW_CFG" ]; then
+  python3 - "$OPLUS_FW_CFG" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+repls = [
+    ("<item type=\"dimen\" name=\"config_screenBrightnessSettingMinimumFloat\">0.001954079</item>",
+     "<item type=\"dimen\" name=\"config_screenBrightnessSettingMinimumFloat\">0.001846296</item>"),
+    ("<item type=\"dimen\" name=\"config_screenBrightnessSettingDefaultFloat\">0.398730</item>",
+     "<item type=\"dimen\" name=\"config_screenBrightnessSettingDefaultFloat\">0.376737</item>"),
+    ("<item type=\"dimen\" name=\"config_screenBrightnessDozeFloat\">0.13334</item>",
+     "<item type=\"dimen\" name=\"config_screenBrightnessDozeFloat\">0.125984</item>"),
+    ("<integer name=\"config_screenBrightnessDim\">16</integer>",
+     "<integer name=\"config_screenBrightnessDim\">15</integer>"),
+]
+for old, new in repls:
+    s = s.replace(old, new, 1)
+if "<item>121000</item>" not in s:
+    s = s.replace(
+        "        <item>40000</item>\n    </integer-array>",
+        "        <item>40000</item>\n        <item>65000</item>\n        <item>90000</item>\n        <item>115000</item>\n        <item>121000</item>\n    </integer-array>",
+        1,
+    )
+if "<item>1210.0</item>" not in s:
+    s = s.replace(
+        "        <item>800.0</item>     <!--  40000 lux -->\n    </array>",
+        "        <item>800.0</item>     <!--  40000 lux -->\n        <item>900.0</item>     <!--  65000 lux -->\n        <item>1000.0</item>    <!--  90000 lux -->\n        <item>1100.0</item>    <!-- 115000 lux -->\n        <item>1210.0</item>    <!-- 121000 lux -->\n    </array>",
+        1,
+    )
+open(p, "w", encoding="utf-8").write(s)
+print("  Updated OPlusFrameworksResTarget config.xml for 4333 DBV / 1210 nits.")
+PY
+fi
+
+# 4. 15T stock 0809 linear vibrator waveform tables
+if [ -f "$V6_PATCH_DIR/standard_effect.h" ] && [ -d "$DEV_DIR/vibrator/effect" ]; then
+  cp "$V6_PATCH_DIR/standard_effect.h" "$DEV_DIR/vibrator/effect/standard_effect.h"
+  cp "$V6_PATCH_DIR/primitive_effect.h" "$DEV_DIR/vibrator/effect/primitive_effect.h"
+  echo "  Installed 15T stock 0809 vibrator standard_effect.h & primitive_effect.h."
+fi
+
+# 5. 15T stock boostCeiling thermal-engine.conf
+THERMAL_CONF="$ROOT_DIR/vendor/oneplus/fairlady/proprietary/vendor/etc/thermal-engine.conf"
+if [ -f "$V6_PATCH_DIR/thermal-engine.conf" ] && [ -f "$THERMAL_CONF" ]; then
+  cp "$V6_PATCH_DIR/thermal-engine.conf" "$THERMAL_CONF"
+  echo "  Installed 15T boostCeiling thermal-engine.conf."
+fi
+
+# 6. GPS XTRA via QCC + user-build Bluetooth ramdump sepolicy
+SYSEXT_PROP="$COMMON_DIR/properties/system_ext.prop"
+if [ -f "$SYSEXT_PROP" ] && ! grep -q "persist.vendor.sys.location.xtra.native_download" "$SYSEXT_PROP"; then
+  printf '\n# GPS XTRA via QCC\npersist.vendor.sys.location.xtra.native_download=false\n' >> "$SYSEXT_PROP"
+  echo "  Added persist.vendor.sys.location.xtra.native_download=false to system_ext.prop."
+fi
+
+BT_TE="$COMMON_DIR/sepolicy/vendor/hal_bluetooth_default.te"
+if [ -f "$BT_TE" ] && ! grep -q "vendor_ramdump_vendor_data_file" "$BT_TE"; then
+  printf '\nallow hal_bluetooth_default vendor_ramdump_vendor_data_file:dir rw_dir_perms;\nallow hal_bluetooth_default vendor_ramdump_vendor_data_file:file { create getattr w_file_perms };\n' >> "$BT_TE"
+  echo "  Added hal_bluetooth_default ramdump sepolicy rules."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"
