@@ -1291,6 +1291,40 @@ fi
 # 6. LineageOS Gerrit #518473 / #518474 / #518660 (hardware/oplus QTI vibrator AIDL v2 + compositions + ramps)
 echo "  Note: Apply LineageOS Gerrit #518473, #518474, #518660 in hardware/oplus if not yet merged upstream."
 
+echo "=== [3.19/5] Applying v9 fixes (Android 17 PCC WRITE_SECURE_SETTINGS for ASI C.10+ At a Glance + system_ext marketname) ==="
+# 1. Fix Android 17 QPR2 Private Compute Core (PCC) UID 30000+ SecurityException when
+#    Play Store updates Android System Intelligence (com.google.android.as C.10+, pccId=30154)
+#    and user toggles At a Glance / SmartspaceSettingsActivity (Settings.Secure.putInt).
+#    PermissionService.kt checks permission.isAllowedInPrivateComputeCore after verifying
+#    the main privileged app holds WRITE_SECURE_SETTINGS, matching DUMP right below it.
+FW_MANIFEST="$ROOT_DIR/frameworks/base/core/res/AndroidManifest.xml"
+if [ -f "$FW_MANIFEST" ]; then
+  python3 - "$FW_MANIFEST" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old = """    <permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        android:protectionLevel="signature|privileged|development|role|installer" />"""
+new = """    <permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        android:protectionLevel="signature|privileged|development|role|installer"
+        android:permissionFlags="allowedInPrivateComputeCore" />"""
+if old in s:
+    s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf-8").write(s)
+    print("  Patched frameworks/base/core/res/AndroidManifest.xml: added allowedInPrivateComputeCore to WRITE_SECURE_SETTINGS.")
+elif 'name="android.permission.WRITE_SECURE_SETTINGS"' in s and 'allowedInPrivateComputeCore' in s.split('name="android.permission.WRITE_SECURE_SETTINGS"', 1)[1][:220]:
+    print("  WRITE_SECURE_SETTINGS already has allowedInPrivateComputeCore, skipping.")
+else:
+    print("  WARNING: WRITE_SECURE_SETTINGS anchor changed in AndroidManifest.xml; please inspect manually.")
+PY
+fi
+
+# 2. Place ro.product.marketname in system_ext.prop (Treble init blocks ro.product.* in vendor.prop)
+if [ -f "$FAIR_SYSEXT_PROP" ] && ! grep -q "^ro\.product\.marketname=" "$FAIR_SYSEXT_PROP"; then
+  printf '\n# v9: Device market name (must live outside vendor.prop on Treble)\nro.product.marketname=OnePlus 15T\n' >> "$FAIR_SYSEXT_PROP"
+  echo "  Added ro.product.marketname=OnePlus 15T to fairlady system_ext.prop."
+fi
+
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
 echo "---"

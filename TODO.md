@@ -4,7 +4,14 @@
 
 ---
 
-## 🎯 当前待办（上游长期盯防 + 整机备份 & 运维 · 共 4 项）
+## 🎯 当前待办（v9 预研修复 + 上游长期盯防 + 整机备份 & 运维）
+
+### 0. 【P0 · v9 已备妥补丁】已写入 `adapt_fairlady_pixelos17.sh` `[3.19/5]`，下次编 v9 自动生效
+- [ ] **【P0 · 开箱即用】根治 Android 17 QPR2 资讯一览（At a Glance）开关闪退（ASI `C.10+` PCC 沙盒 `WRITE_SECURE_SETTINGS` 缺失）**：
+  - **根因**：Google Play 将 `com.google.android.as`（Android System Intelligence）从 ROM 自带 `C.4`（`pccId=-1`）自动升级到 `C.10+` 后启用了 Android 17 Private Compute Core 独立沙盒 UID（`pccId=30154`）。`frameworks/base/services/permission/.../PermissionService.kt:752` 对 PCC UID 强制检查 `permission.isAllowedInPrivateComputeCore`，而 `frameworks/base/core/res/AndroidManifest.xml:5988` 中紧邻 `DUMP` 上方的 `WRITE_SECURE_SETTINGS` 漏标了 `android:permissionFlags="allowedInPrivateComputeCore"`，导致用户在 `SmartspaceSettingsActivity` 点任何开关都必现 `SecurityException` 闪退。
+  - **v9 根治**：已在 `scripts/adapt_fairlady_pixelos17.sh` `[3.19/5]` 为 `WRITE_SECURE_SETTINGS` 补上 `android:permissionFlags="allowedInPrivateComputeCore"`（仍严格校验主特权 App 授权，零第三方安全隐患、不影响 API stubs）；v9 出包后所有用户无论 Play 商店如何升级 ASI，资讯一览均开箱即用零闪退。
+  - **v8 现有用户临时解法**：`adb shell settings put secure smartspace 1` 强开总开关，或卸载 ASI Play 商店更新回退到 ROM 自带 `C.4`。
+- [ ] **【P2】修正 `ro.product.marketname=OnePlus 15T` 位置**：v8 写入 `vendor.prop` 会被 Treble `init` 过滤；已在 `[3.19/5]` 移至 `fairlady/properties/system_ext.prop`。
 
 ### 1. 【P1 · 后续版本观察】上游对齐与全网重点盯防仓库
 - [ ] **【观望 · 上游对齐】`LineageOS/android_hardware_oplus` `#514990`（`extract-utils-ext` 按 SystemUI 策略生成温控表）**：待官方合并并由 TheMuppets 重生新版 `thermal-engine.conf` 后，评估直接切回官方生成版、移除本地 `patches/v6/thermal-engine.conf` 覆盖；另 `#523627` / `#523629`（源码编高通 PAL 音频栈）改动面极大，待上游合并并经社区验证稳定后再评估。
