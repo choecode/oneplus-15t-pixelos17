@@ -37,6 +37,20 @@ For any high-value commit or Gerrit patch, inspect the actual diff before recomm
 
 ## Step 3: Strict OnePlus 15T (`fairlady`) Safety Triage Rules
 
+### Mandatory Gate: Reproduce / Verify on Device Before Cherry-Picking（先复现取证，绝不盲搬）
+
+Never blindly port a community/upstream fix just because it looks good on paper. Before recommending any non-trivial fix for the next build, classify how it is verified against the user's real OnePlus 15T (`fairlady`):
+
+1. **Behavior / Bug Fixes — Reproduce First via ADB or Guided User Steps**:
+   - Use wireless ADB (`logcat`, `dumpsys`, `/data/system/dropbox`, `/data/tombstones`, `getprop`, `settings`, `sysfs`) or guide the user step-by-step to reproduce the **pre-fix failure / symptom** on the actual phone first (e.g., capturing the exact `SecurityException` in dropbox, confirming a missing animation/toggle, or measuring a sysfs/HAL behavior).
+   - Define the **exact post-fix verification command** alongside the recommendation so every patch is closed-loop verified after flashing.
+   - If the issue does **not** reproduce on our OnePlus 15T, do **not** cherry-pick it—park it in "观望" or skip it to keep the ROM clean.
+2. **Hardware / Overlay / Framework Symbols — Probe Device & Target Source First**:
+   - Confirm required kernel sysfs nodes actually exist and respond validly on the phone (e.g., never port `OplusLtpo` when `min_fps`/`test_te` return `Invalid argument`).
+   - Confirm every overlay `<bool>` / Java symbol exists in PixelOS `seventeen-qpr2` before adding it.
+3. **Security / Defensive Upstream Syncs (ASB / Spoofing / Hardening)**:
+   - For defensive fixes that cannot be trivially reproduced in daily UI (e.g., monthly ASB CVEs, TrickyStore memory hardening), explicitly state why it is defensive, show the minimal diff scope, and confirm zero regression surface before asking the user to approve.
+
 Classify every candidate into **4 clear buckets**:
 
 1. **✅ 建议立即合入下一版（高收益 / 低风险）**：

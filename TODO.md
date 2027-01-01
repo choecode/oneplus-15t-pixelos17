@@ -4,16 +4,9 @@
 
 ---
 
-## 🎯 当前待办（v9 预研修复 + 上游长期盯防 + 整机备份 & 运维）
+## 🎯 当前待办（上游长期盯防 + 整机备份 & 运维 · 共 4 项）
 
-### 0. 【P0 · v9 已备妥补丁】已写入 `adapt_fairlady_pixelos17.sh` `[3.19/5]`，下次编 v9 自动生效
-- [ ] **【P0 · 开箱即用】根治 Android 17 QPR2 资讯一览（At a Glance）开关闪退（ASI `C.10+` PCC 沙盒 `WRITE_SECURE_SETTINGS` 缺失）**：
-  - **根因**：Google Play 将 `com.google.android.as`（Android System Intelligence）从 ROM 自带 `C.4`（`pccId=-1`）自动升级到 `C.10+` 后启用了 Android 17 Private Compute Core 独立沙盒 UID（`pccId=30154`）。`frameworks/base/services/permission/.../PermissionService.kt:752` 对 PCC UID 强制检查 `permission.isAllowedInPrivateComputeCore`，而 `frameworks/base/core/res/AndroidManifest.xml:5988` 中紧邻 `DUMP` 上方的 `WRITE_SECURE_SETTINGS` 漏标了 `android:permissionFlags="allowedInPrivateComputeCore"`，导致用户在 `SmartspaceSettingsActivity` 点任何开关都必现 `SecurityException` 闪退。
-  - **v9 根治**：已在 `scripts/adapt_fairlady_pixelos17.sh` `[3.19/5]` 为 `WRITE_SECURE_SETTINGS` 补上 `android:permissionFlags="allowedInPrivateComputeCore"`（仍严格校验主特权 App 授权，零第三方安全隐患、不影响 API stubs）；v9 出包后所有用户无论 Play 商店如何升级 ASI，资讯一览均开箱即用零闪退。
-  - **v8 现有用户临时解法**：`adb shell settings put secure smartspace 1` 强开总开关，或卸载 ASI Play 商店更新回退到 ROM 自带 `C.4`。
-- [ ] **【P2】修正 `ro.product.marketname=OnePlus 15T` 位置**：v8 写入 `vendor.prop` 会被 Treble `init` 过滤；已在 `[3.19/5]` 移至 `fairlady/properties/system_ext.prop`。
-
-### 1. 【P1 · 后续版本观察】上游对齐与全网重点盯防仓库
+### 1. 【P1 · 后续版本观察】上游对齐与全网重点盯防仓库（已封装为工作区 Skill `fairlady-upstream-watch`，强制「先复现取证、再合入」）
 - [ ] **【观望 · 上游对齐】`LineageOS/android_hardware_oplus` `#514990`（`extract-utils-ext` 按 SystemUI 策略生成温控表）**：待官方合并并由 TheMuppets 重生新版 `thermal-engine.conf` 后，评估直接切回官方生成版、移除本地 `patches/v6/thermal-engine.conf` 覆盖；另 `#523627` / `#523629`（源码编高通 PAL 音频栈）改动面极大，待上游合并并经社区验证稳定后再评估。
 - [ ] **【观望 · 底包齐平】`TheMuppets` `17.0.2.301` 完整闭源驱动 + 41 分区底包升级**：v8 已先行对齐 `17.0.2.301` `BuildFingerprint`（并保持与机内 `17.0.1.200` 固件 100% 兼容）；待后续有较大底包更新时再统一做一次 41 分区固件 + `vendor` blobs 齐平。
 - [ ] **【按需可选】crDroid / adi8900 附加生态组件**：原生红外遥控 App（`ConsumerIR`）、杜比全景声（`Dolby Atmos`）。
@@ -63,7 +56,23 @@
 
 ---
 
-## 📦 已归档历史里程碑（v1 → v8，全部完成 ✅）
+## 📦 已归档历史里程碑（v1 → v9，全部完成 ✅）
+
+<details>
+<summary>✅ 阶段十一：v9 Android 17 PCC 资讯一览根治 + PixelOS 上游框架/设置全套同步（2027-01-02，<code>PixelOS_fairlady-17.2-Choe-20270101-1756-v9.zip</code>）</summary>
+
+- [x] **【P0 · 独家根治】修复 Android 17 QPR2 资讯一览（At a Glance）开关闪退（`[3.19/5]`）**：在 `frameworks/base/core/res/AndroidManifest.xml` 为 `WRITE_SECURE_SETTINGS` 补上 `android:permissionFlags="allowedInPrivateComputeCore"`，解决 Google Play 将 ASI 自动升级到 `C.10+`（PCC 沙盒 UID `30154`）后点击任意开关必现 `SecurityException` 闪退的问题。
+- [x] **【P1】同步 PixelOS `frameworks/base`（`9d9745e51`）与 `packages/apps/Settings`（`16448b76`）**：
+  - TrickyStore 包名列表移出普通 App 进程堆内存（`8c017a401` + `61a59e5e`），降低防作弊/银行 App 扫内存风险；
+  - 新增原生状态栏实时网速显示（`NetworkTraffic [1/2]+[2/2]`）；
+  - 下拉「互联网 / 蓝牙」弹窗 4 枚开关升级为 Material 3 `MaterialSwitch`（`836326754`），修复 QS 网络弹窗双层进度条（`9d9745e51`）；
+  - 修复关 AOD 场景下 `DozeParameters` 与 `ControlScreenOffInteractor` 竞态导致的 ColorFade 息屏渐暗动画消失（`99a1e5ad5`）；
+  - 修复锁屏提示词被超声波指纹图标遮挡（`d56521fa2`）及充电控制设置页圆角/动画（`86a9dd4d` / `63e7adae`）。
+- [x] **【P2】修正 `ro.product.marketname=OnePlus 15T` 至 `system_ext.prop`**（避开 Treble `vendor.prop` 过滤，静态验证 `system_ext/etc/build.prop:92` 生效）。
+- [x] **建立工作区 Skill `fairlady-upstream-watch`**：15 个 GitHub 仓库（含一加 15 `infiniti` 兄弟仓）+ 7 个 LineageOS Gerrit 项目自动巡检，强制执行「先复现取证，再合入」门禁。
+- [x] **一键流水线发版**：30 核零报错编译出包（SHA-256 `b02d7c44d2e9ea0ba22546274d2e48f0e4a52b06f2198a2d2135b8aa3742e133`），GCP 机房内网 `rclone` 直传 Google Drive（`29.4 MiB/s`）+ 临时 GCS（`1.3 GiB/s`）并立即关停编译机。
+
+</details>
 
 <details>
 <summary>✅ 阶段十：v8 上游 LineageOS + crDroid 深度对齐与全套触感/显示/稳定性升级（2027-01-01，<code>PixelOS_fairlady-17.2-Choe-20270101-1135-v8.zip</code>）</summary>
