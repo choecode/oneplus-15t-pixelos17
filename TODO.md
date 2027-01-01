@@ -6,10 +6,18 @@
 
 ## 🎯 当前待办（v8 上游跟踪 + 整机备份 & 运维 · 共 4 项）
 
-### 1. 【P1 · v8 待合入】上游关键修复与重点盯防仓库
-- [ ] **合入 `LineageOS/android_hardware_oplus` `#522653`（commit `4f345a64`，2026-12-31 17:28 UTC 已合并）**：`sensors: fusionlight: Wait for sensor feature HAL` —— 将 `FusionLightUtils.h` 中获取 lazy HAL `ISensorFeature` 的方式由 `checkService` 改为 `isDeclared` + `waitForService`，根治开机时序或 sensors HAL 重启时永久回退单位校准、暗光下自动亮度随背光漏光来回震荡的问题；`manifests/fairlady.xml` 已指向 `LineageOS/android_hardware_oplus`（`lineage-24.0`），编 v8 前执行 `repo sync hardware/oplus` 即可自动合入。
+### 1. 【P1 · v8 待合入】上游关键修复与重点盯防仓库（优先对齐 LineageOS 官方实现）
+- [ ] **【已合并 · 必收】`LineageOS/android_hardware_oplus` `#522653`（`4f345a64`，2026-12-31 合并）**：`sensors: fusionlight: Wait for sensor feature HAL` —— 改为 `isDeclared` + `waitForService`，根治暗光自动亮度震荡；`repo sync hardware/oplus` 自动合入。
+- [ ] **【已合并 · 同步对齐】`fairlady` `acab0695` + `a01872a9` + `TheMuppets` `07c6ec02` & `8565b449`（`PLZ110_17.0.2.301(CN01)` 闭源驱动基线）**：
+  - 同步后 `imsvtdaemon`（`025f3da9`）与 GPS XTRA（`8df7efa2`）将自动由官方接管（脚本已幂等让路）；
+  - 同步更新 `adapt_fairlady_pixelos17.sh` 中 `custom_fairlady.mk` 的 `BuildDesc` / `BuildFingerprint`（改为对齐 `17.0.2.301` 或直接读取上游 `lineage_fairlady.mk`）；
+  - 确认 `[3.17/5]` 在新版 `17.0.2.301` 的 `CameraHWConfiguration.config` 上继续正确关闭 `AllowOplusHealthMoniterAbort`。
+- [ ] **【Gerrit 审核中 · 强烈推荐】`#524585`（`sm8850-common`）开启高通子系统独立重启 SSR**：在 `vendor.prop` 增加 `persist.vendor.ssr.restart_level=ALL_ENABLE`（仅 1 行，与原厂一致，防止 ADSP/CDSP/Modem 偶发崩溃带崩整机重启）。
+- [ ] **【Gerrit 审核中 · 强烈推荐】`#524560`（`hardware_oplus`）修复开机 5G NR 模式（SA+NSA）设置失败**：将 `nrmodeswitcher.rc` 推迟至 `on property:sys.boot_completed=1` 启动，避免早于 `qcrild` 就绪返回 `errorCode = 2` 退出。
+- [ ] **【Gerrit 审核中 · 重点盯防】`#518473` + `#518474` + `#518660`（`hardware_oplus`）QTI 线性马达 AIDL v2 + `COMPOSE_EFFECTS` 组合原语 + 谐振斜坡合成**：合入时以官方新版 `vibrator/qti` 接口为准，核对与我方 15T `0809` 波形表的兼容性，避免硬覆盖破坏新接口。
+- [ ] **【上游对齐原则 · 观望】`#514990`（`extract-utils-ext` 按 SystemUI 策略生成温控表）**：待官方合并并由 TheMuppets 重生 `thermal-engine.conf` 后，评估直接切回官方生成版、移除本地 `patches/v6/thermal-engine.conf` 覆盖；另 `#523627` / `#523629`（源码编 PAL 音频栈）改动面极大，待上游合并稳定后再评估。
 - [ ] **v8 发版前例行巡检上游重点盯防仓库**：
-  - `LineageOS/android_hardware_oplus`（`lineage-24.0` — 传感器 FusionLight、触控、Oplus HAL）
+  - `LineageOS/android_hardware_oplus`（`lineage-24.0` — 传感器 FusionLight、马达、nrmodeswitcher、Oplus HAL）
   - `LineageOS/android_device_oneplus_fairlady` & `LineageOS/android_device_oneplus_sm8850-common`（`lineage-24.0` — 15T 与 SM8850 通用修复）
   - `LineageOS/android_device_oneplus_infiniti`（`lineage-24.0` — 同代 OnePlus 15 借鉴项，需逐项核对 15T 硬件差异）
   - `LineageOS/android_kernel_oneplus_sm8850` / `devicetrees` / `modules`（`lineage-24.0` — 内核与显示/温控驱动）
