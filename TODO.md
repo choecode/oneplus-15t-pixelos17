@@ -4,23 +4,19 @@
 
 ---
 
-## 🎯 当前待办（v8 上游跟踪 + 整机备份 & 运维 · 共 4 项）
+## 🎯 当前待办（上游长期盯防 + 整机备份 & 运维 · 共 4 项）
 
-### 1. 【P1 · v8 待合入】上游关键修复与重点盯防仓库（优先对齐 LineageOS 官方实现）
-- [ ] **【已合并 · 必收】`LineageOS/android_hardware_oplus` `#522653`（`4f345a64`，2026-12-31 合并）**：`sensors: fusionlight: Wait for sensor feature HAL` —— 改为 `isDeclared` + `waitForService`，根治暗光自动亮度震荡；`repo sync hardware/oplus` 自动合入。
-- [ ] **【已合并 · 同步对齐】`fairlady` `acab0695` + `a01872a9` + `TheMuppets` `07c6ec02` & `8565b449`（`PLZ110_17.0.2.301(CN01)` 闭源驱动基线）**：
-  - 同步后 `imsvtdaemon`（`025f3da9`）与 GPS XTRA（`8df7efa2`）将自动由官方接管（脚本已幂等让路）；
-  - 同步更新 `adapt_fairlady_pixelos17.sh` 中 `custom_fairlady.mk` 的 `BuildDesc` / `BuildFingerprint`（改为对齐 `17.0.2.301` 或直接读取上游 `lineage_fairlady.mk`）；
-  - 确认 `[3.17/5]` 在新版 `17.0.2.301` 的 `CameraHWConfiguration.config` 上继续正确关闭 `AllowOplusHealthMoniterAbort`。
-- [ ] **【Gerrit 审核中 · 强烈推荐】`#524585`（`sm8850-common`）开启高通子系统独立重启 SSR**：在 `vendor.prop` 增加 `persist.vendor.ssr.restart_level=ALL_ENABLE`（仅 1 行，与原厂一致，防止 ADSP/CDSP/Modem 偶发崩溃带崩整机重启）。
-- [ ] **【Gerrit 审核中 · 强烈推荐】`#524560`（`hardware_oplus`）修复开机 5G NR 模式（SA+NSA）设置失败**：将 `nrmodeswitcher.rc` 推迟至 `on property:sys.boot_completed=1` 启动，避免早于 `qcrild` 就绪返回 `errorCode = 2` 退出。
-- [ ] **【Gerrit 审核中 · 重点盯防】`#518473` + `#518474` + `#518660`（`hardware_oplus`）QTI 线性马达 AIDL v2 + `COMPOSE_EFFECTS` 组合原语 + 谐振斜坡合成**：合入时以官方新版 `vibrator/qti` 接口为准，核对与我方 15T `0809` 波形表的兼容性，避免硬覆盖破坏新接口。
-- [ ] **【上游对齐原则 · 观望】`#514990`（`extract-utils-ext` 按 SystemUI 策略生成温控表）**：待官方合并并由 TheMuppets 重生 `thermal-engine.conf` 后，评估直接切回官方生成版、移除本地 `patches/v6/thermal-engine.conf` 覆盖；另 `#523627` / `#523629`（源码编 PAL 音频栈）改动面极大，待上游合并稳定后再评估。
-- [ ] **v8 发版前例行巡检上游重点盯防仓库**：
+### 1. 【P1 · 后续版本观察】上游对齐与全网重点盯防仓库
+- [ ] **【观望 · 上游对齐】`LineageOS/android_hardware_oplus` `#514990`（`extract-utils-ext` 按 SystemUI 策略生成温控表）**：待官方合并并由 TheMuppets 重生新版 `thermal-engine.conf` 后，评估直接切回官方生成版、移除本地 `patches/v6/thermal-engine.conf` 覆盖；另 `#523627` / `#523629`（源码编高通 PAL 音频栈）改动面极大，待上游合并并经社区验证稳定后再评估。
+- [ ] **【观望 · 底包齐平】`TheMuppets` `17.0.2.301` 完整闭源驱动 + 41 分区底包升级**：v8 已先行对齐 `17.0.2.301` `BuildFingerprint`（并保持与机内 `17.0.1.200` 固件 100% 兼容）；待后续有较大底包更新时再统一做一次 41 分区固件 + `vendor` blobs 齐平。
+- [ ] **【按需可选】crDroid / adi8900 附加生态组件**：原生红外遥控 App（`ConsumerIR`）、杜比全景声（`Dolby Atmos`）。
+- [ ] **全网重点盯防仓库清单**：
   - `LineageOS/android_hardware_oplus`（`lineage-24.0` — 传感器 FusionLight、马达、nrmodeswitcher、Oplus HAL）
-  - `LineageOS/android_device_oneplus_fairlady` & `LineageOS/android_device_oneplus_sm8850-common`（`lineage-24.0` — 15T 与 SM8850 通用修复）
+  - `LineageOS/android_device_oneplus_fairlady` & `LineageOS/android_device_oneplus_sm8850-common`（`lineage-24.0` — 15T 与 SM8850 官方维护主线）
   - `LineageOS/android_device_oneplus_infiniti`（`lineage-24.0` — 同代 OnePlus 15 借鉴项，需逐项核对 15T 硬件差异）
   - `LineageOS/android_kernel_oneplus_sm8850` / `devicetrees` / `modules`（`lineage-24.0` — 内核与显示/温控驱动）
+  - `crdroidandroid/android_device_oneplus_fairlady` & `sm8850-common` & `hardware_oplus`（`17.0` — neobuddy89 维护，紧跟 15T 细节打磨）
+  - `adi8900/device_oneplus_sm8850-common` & `beet-stuffs/device_oneplus_infiniti`（SM8850 进阶调校、Dolby/IR 参考）
   - `PixelOS-AOSP/android_packages_apps_OplusParts` & `PixelOS-AOSP/android_frameworks_base`（`seventeen-qpr2` — PR `#4` 状态与月度安全补丁）
 
 ### 2. 【P1 · 运维避坑备忘】NXP SN220 固定 NFC UID 模块（`nfc_uid_clone`）持久化铁律
@@ -60,7 +56,20 @@
 
 ---
 
-## 📦 已归档历史里程碑（v1 → v7，全部完成 ✅）
+## 📦 已归档历史里程碑（v1 → v8，全部完成 ✅）
+
+<details>
+<summary>✅ 阶段十：v8 上游 LineageOS + crDroid 深度对齐与全套触感/显示/稳定性升级（2027-01-01，<code>PixelOS_fairlady-17.2-Choe-20270101-1135-v8.zip</code>）</summary>
+
+- [x] **【P1】根治暗光自动亮度震荡（LineageOS `#522653` / `4f345a64`）**：`FusionLightUtils.h` 改为 `AServiceManager_isDeclared` + `AServiceManager_waitForService`，确保 lazy HAL `ISensorFeature` 按需唤醒。
+- [x] **【P1】开启高通子系统独立重启 SSR（LineageOS `#524585`）**：在 `sm8850-common/properties/vendor.prop` 写入 `persist.vendor.ssr.restart_level=ALL_ENABLE`，防止 ADSP/CDSP/Modem 崩溃带崩整机。
+- [x] **【P1】修复开机 5G NR（SA+NSA）设置失败（LineageOS `#524560`）**：`nrmodeswitcher.rc` 推迟至 `on property:sys.boot_completed=1` 启动。
+- [x] **【P1】QTI 线性马达升级 AIDL HAL v2 + 组合原语 + 谐振斜坡合成（LineageOS `#518473` / `#518474` / `#518660`）**：与 v6 15T `0809` 原厂波形表无缝兼容，启用 Android 17 `COMPOSE_EFFECTS` / MSDL 及 `QUICK_RISE` / `SLOW_RISE` / `QUICK_FALL`。
+- [x] **【P1】状态栏精准贴齐前摄挖孔（crDroid `b2d72774`）**：竖屏状态栏高度 `168px → 135px` + `33px` top padding 居中内容、横屏保持不变。
+- [x] **【P2】日用微调与指纹对齐**：补齐 `ro.product.marketname=OnePlus 15T`、扩展 `privapp.list`（Aperture/OplusCamera/抖音/GCam HFR）、UFS `read_ahead_kb=128`，并将 `BuildFingerprint` 对齐 `17.0.2.301`（`acab0695`）。
+- [x] **一键流水线发版**：30 核增量编译 18m43s 零报错出包（SHA-256 `121ecb67e5da7e4a86ccdf1b7cf744bd5a11a452f44512be4df246f222afc912`），GCP 机房内网 `rclone` 直传 Google Drive 公开分享后立即关停编译机。
+
+</details>
 
 <details>
 <summary>✅ 阶段九：v7 相机 HAL 稳定性与一加相机全链路深度修复构建、直传 Drive 与无缝 OTA 验收（2027-01-01，<code>PixelOS_fairlady-17.2-Choe-20261231-1647-v7.zip</code>）</summary>

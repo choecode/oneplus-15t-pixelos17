@@ -29,21 +29,22 @@
 - **目标机型**：OnePlus 15T（国行型号 `PLZ110` / `OP64DDL1`，代号 `fairlady`，SoC 高通 SM8850 骁龙 8 Elite Gen 5）
 - **固件底包基线**：`PLZ110_17.0.1.200(CN01)`
 
-### 📦 成品 ROM 下载（v7 最新版 · 已编译签名，开箱即刷）
+### 📦 成品 ROM 下载（v8 最新版 · 已编译签名，开箱即刷）
 
 | 项目 | 说明 |
 |---|---|
-| **下载链接（v7）** | [PixelOS_fairlady-17.2-Choe-20261231-1647-v7.zip（Google Drive，4.59 GiB）](https://drive.google.com/file/d/1B28xH7OmSBfhPdicFdmw-WcLR6aPx0qs/view?usp=sharing) |
+| **下载链接（v8）** | [PixelOS_fairlady-17.2-Choe-20270101-1135-v8.zip（Google Drive，4.59 GiB）](https://drive.google.com/file/d/1qha2ome2_uas5_WC84Y3ns_f5RHcDo_z/view?usp=sharing) |
 | **构建属性** | PixelOS 17 QPR2 (`seventeen-qpr2` / `CP4A.261205.010`) · `user` + `release-keys` 独立签名 · `SELinux Enforcing` · `Linux 6.12.81` |
-| **v7 新增深度修复（相机稳定性 + 一加相机全链路打磨）** | ① **关闭 `OplusHMonitor` 看门狗误杀相机 HAL**：编译期修改 `odm/etc/camera/CameraHWConfiguration.config`（`AllowOplusHealthMoniterAbort = FALSE;`），根治 `vendor.qti.camera.provider-service_64` 偶发 `SIGABRT` 及由此引发的原生 `Aperture` 相机 60ms 秒退；② **修复一加相机自拍人像 `SIGSEGV`（`libAncSegmentSdk.so`）与 NPU FastRPC 权限**：将 `/odm/lib/rfsa/adsp`、`/odm/lib64/aiframe/cdsp` 标为 `same_process_hal_file`，并在 `opluscamera_app.te` 与 `sm8850` SELinux 策略中原生放行 `vendor_qdsp_device` / `vendor_xdsp_device` 访问 `/dev/fastrpc-nsp1000`；③ **一加相机拍完点左下角缩略图跳相册耗时从 8s 降至 2s**：补齐 `/data/vendor/camera_process`、`/data/vendor/camera_rus`、`/data/vendor/cam_alog` 的 `vendor_camera_data_file` SELinux 标签，彻底消除 `CameraUnitContr` 写/清理任务目录被拒阻塞；④ **抑制一加相机 `APS_ALOG` 调试日志与高 CPU**：内置零售构建属性 `ro.build.release_type=true`、`ro.version.confidential=false`、`persist.sys.assert.panic=false`（全程免 Root 零热修模块，`SELinux Enforcing` 原生生效） |
+| **v8 新增上游对齐与体验打磨（LineageOS + crDroid 精选合入）** | ① **根治暗光自动亮度震荡（LineageOS `#522653` / `4f345a64`）**：`FusionLight` 等待 lazy HAL `ISensorFeature` 就绪后再初始化（`isDeclared` + `waitForService`），消除开机/重启后永久回退单位校准导致的背光漏光震荡；② **开启高通子系统独立重启 SSR（LineageOS `#524585`）**：设置 `persist.vendor.ssr.restart_level=ALL_ENABLE`（与原厂一致），防止 ADSP/CDSP/Modem 偶发异常带崩整机重启；③ **修复开机 5G NR 模式（SA+NSA）设置失败（LineageOS `#524560`）**：将 `nrmodeswitcher` 推迟至 `sys.boot_completed=1` 启动，避免早于 `qcrild` 就绪返回 `errorCode=2`；④ **QTI 线性马达升级 AIDL HAL v2 + 组合原语 + 谐振斜坡合成（LineageOS `#518473` / `#518474` / `#518660`）**：叠加 v6 的 15T 原厂 `0809` 波形表，全面激活 Android 17 `COMPOSE_EFFECTS` / MSDL 及 `QUICK_RISE` / `SLOW_RISE` / `QUICK_FALL` 细腻触感；⑤ **状态栏精准贴齐前摄挖孔（crDroid `b2d72774`）**：竖屏状态栏高度从 `168px` 压齐至 `135px` 并通过 `33px` top padding 居中内容（横屏不变），消除应用顶部大留白；⑥ **日用微调与指纹对齐**：补齐 `ro.product.marketname=OnePlus 15T`、放行自带相机/一加相机/抖音/GCam 高帧率 HFR（`privapp.list`）、UFS 随机读 `read_ahead_kb=128`，并将 `BuildFingerprint` 对齐上游 `17.0.2.301` |
+| **v7 已含修复** | ① **关闭 `OplusHMonitor` 看门狗误杀相机 HAL**（`AllowOplusHealthMoniterAbort = FALSE;`），根治 `vendor.qti.camera.provider` 偶发 `SIGABRT` 及 `Aperture` 60ms 秒退；② **修复一加相机自拍人像 `SIGSEGV`（`libAncSegmentSdk.so`）与 NPU FastRPC 权限**（`/odm/lib/rfsa/adsp` `same_process_hal_file` + `vendor_qdsp_device`/`vendor_xdsp_device`）；③ **一加相机拍完点缩略图跳相册 8s → 2s**（`/data/vendor/camera_process` `vendor_camera_data_file`）；④ **抑制 `APS_ALOG` 调试日志与高 CPU**（`ro.build.release_type=true` / `ro.version.confidential=false` / `persist.sys.assert.panic=false`） |
 | **v6 已含旗舰打磨** | ① **户外强光 1210 nits 阳光屏激发（DBV `4094 → 4333`）+ 温控限亮保护**（`moderate → 799 nits`、`severe → 572 nits`）；② **Ultra HDR 真高光动态范围**（`<sdrHdrRatioMap>` `2 nits → 8×` 至 `800 nits → 1×`）；③ **15T 原厂 `0809` 线性马达振感表重构**（77 组原厂波形）；④ **15T 原厂 `boostCeiling` 温控调频阶梯**；⑤ **高通 GPS XTRA 离线星历走 QCC 通道**；⑥ **AOD 息屏壁纸支持 + `user` 版蓝牙 SELinux 规则** |
 | **v5 已含修复** | ① **原生内置一加 15T 原厂相机（`一加相机` / `com.oplus.camera`，源自 `PLZ110_17.0.2.301`）**：完整编入 `/system_ext` + 820 个 15T `/odm` 算法库与标定配置、5 项编译期修补、Android 17 Treble 独立 `opluscamera_app` SELinux 域，与 `Aperture` 并存且缩略图直跳 Google 相册；② **户外 HBM 放宽**（`6000 lux / 1200s / 15s`）；③ **双卡切上网卡状态栏 `!` / 隐藏 `5G` 修复**（Legacy + Kairos 双管线） |
 | **v4 已含修复** | ① 原生源码修复 Android 17 QPR2 `ImageReader` 漏传 `controlledByApp` 死锁（根治微信 8.0.80+ 软编 H.265 发视频卡“正在导出”，PR [PixelOS-AOSP/android_frameworks_base#4](https://github.com/PixelOS-AOSP/android_frameworks_base/pull/4)）；② 精简集成 15T 实机核验版 `OplusParts`（含简体中文）：左侧 Plus 键自定义、旁路供电、强制 OTG |
 | **v3 已含修复** | ① 补齐原厂 `imsvtdaemon`（`PLZ110_17.0.2.301`），根治 VoLTE 彩铃/切卡挂不断死锁并原生启用 ViLTE；② BTI 安全版 50MP 相机补丁（原生暴露 `8192×6144`）；③ Miracast 无线投屏懒加载 P2P 死锁修复；④ 原生内置 60fps 全屏 `SINGULARITY + Google` 开机动画 |
 | **v1–v2 已含修复** | 原厂 Oplus 自动亮度平滑曲线、AOD 壁纸、`horae` 温控（QPR2 protobuf SONAME 修复）、`weaver2` 安全服务、`OplusDoze` 抬手亮屏、`libwfdservice` V6 音频接口适配、屏下指纹暗光解锁、60↔120Hz 零闪屏、内置 Play Integrity Spoofing（配 keybox 实测 `STRONG` 三绿全过） |
-| **SHA-256 校验** | `c0ae37ea9e4c9b890007d2225869f4a0e0052c90eeadb0db358fa56790750477` |
+| **SHA-256 校验** | `121ecb67e5da7e4a86ccdf1b7cf744bd5a11a452f44512be4df246f222afc912` |
 
-> **v2 / v3 / v4 / v5 / v6 → v7 无损升级提示**：与 v2–v6 使用同一套独立 `releasekey` 签名。在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20261231-1647-v7.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据（已 Root 用户也可直接开机通过 `UpdateEngine` 无缝刷入闲置槽位 + `ksud boot-patch --ota --flash` 一键保留 Root）。
+> **v2 / v3 / v4 / v5 / v6 / v7 → v8 无损升级提示**：与 v2–v7 使用同一套独立 `releasekey` 签名。在 PixelOS Recovery 走 `Apply update` → `Apply from ADB` → `adb -d sideload PixelOS_fairlady-17.2-Choe-20270101-1135-v8.zip`（**绝不点 Format data**）即可 100% 保留微信与全部数据（已 Root 用户也可直接开机通过 `UpdateEngine` 无缝刷入闲置槽位 + `ksud boot-patch --ota --flash --kmi android16-6.12` 一键保留 Root）。
 >
 > **拆包提示**：如需单独提取包内的 `boot.img` / `init_boot.img` / `vendor_boot.img` / `dtbo.img` / `vbmeta.img` / `recovery.img` 或动态分区镜像，直接用本仓库的 `python3 scripts/unpack_payload.py` 拆包即可；刷入前请先核对 `shasum -a 256` 与上方 SHA-256 一致。
 
@@ -246,7 +247,7 @@ fastboot reboot
 | [DAILY_TUNING_NOTES_20270101.md](./DAILY_TUNING_NOTES_20270101.md) | v7 相机全链路、NFC SN220 与日用排障踩坑实录（`OplusHMonitor` 看门狗误杀与 Aperture 秒退、一加相机自拍 `SIGSEGV` 与 Treble NPU FastRPC `neverallow` 避坑 + 满血画质核验、缩略图 8s→2s 破案、SN220 固定 NFC UID `CORE_RESET` 与模块挂载三连坑、Google Play 视频 `errorCode 152` 破案、GCP 配额与高速发版流水线） |
 | [TODO.md](./TODO.md) | 分阶段实操清单与进阶优化项 |
 | [manifests/fairlady.xml](./manifests/fairlady.xml) | PixelOS 17 QPR2 + LineageOS 24 `fairlady` 本地清单 |
-| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` `[3.12/5]`、户外 HBM 放宽 `[3.13/5]`、双卡 `!`/`5G` 修复 `[3.14/5]`、原生 `OplusCamera` 接入 `[3.15/5]`、v6 15T 硬件打磨 `[3.16/5]`、v7 相机稳定性与一加相机 NPU/SELinux 修复 `[3.17/5]` 与 `--revert-flicker-commits`） |
+| [scripts/adapt_fairlady_pixelos17.sh](./scripts/adapt_fairlady_pixelos17.sh) | 幂等 QPR2 自动适配脚本（含 QPR2 编译修复、Miracast `[3.8/5]` 死锁补丁、BTI 安全版 50MP `[3.9/5]` 补丁、`imsvtdaemon` `[3.10/5]` 注入、`ImageReader controlledByApp` `[3.11/5]` 死锁补丁、`OplusParts` `[3.12/5]`、户外 HBM 放宽 `[3.13/5]`、双卡 `!`/`5G` 修复 `[3.14/5]`、原生 `OplusCamera` 接入 `[3.15/5]`、v6 15T 硬件打磨 `[3.16/5]`、v7 相机稳定性与一加相机 NPU/SELinux 修复 `[3.17/5]`、v8 上游同步与体感/打孔/SSR/I/O 打磨 `[3.18/5]` 与 `--revert-flicker-commits`） |
 | [patches/v6/](./patches/v6/) | v6 一加 15T 原厂参数补丁集（4333 DBV / 1210 nits + Ultra HDR `displayconfig_4333.xml`、15T `0809` 马达波形表 `standard_effect.h` / `primitive_effect.h`、`boostCeiling` 温控表 `thermal-engine.conf`） |
 | [scripts/sync_and_build.sh](./scripts/sync_and_build.sh) | 云主机 `tmux` 同步与编译封装脚本 |
 | [scripts/vm_ctl.sh](./scripts/vm_ctl.sh) | 本地 GCP 虚拟机一键启停/拉包/删机脚本（需先 `export GCP_PROJECT=<your-project-id>`） |

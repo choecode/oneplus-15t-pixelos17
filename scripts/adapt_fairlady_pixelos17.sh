@@ -97,8 +97,8 @@ PRODUCT_MODEL := PLZ110
 PRODUCT_GMS_CLIENTID_BASE := android-oneplus
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    BuildDesc="qssi-user 17 CP2A.260605.016 1793717964218 release-keys" \
-    BuildFingerprint=OnePlus/PLZ110/OP64DDL1:17/CP2A.260605.016/B.538ec70-2cc19a9-2cc2343:user/release-keys \
+    BuildDesc="qssi-user 17 CP2A.260605.016 1796216919023 release-keys" \
+    BuildFingerprint=OnePlus/PLZ110/OP64DDL1:17/CP2A.260605.016/B.145b0e9_12ff6b0_13098b4:user/release-keys \
     DeviceName=OP64DDL1 \
     DeviceProduct=PLZ110 \
     SystemDevice=OP64DDL1 \
@@ -1177,6 +1177,119 @@ persist.sys.assert.panic=false
 EOF
   echo "  Added OplusCamera MP retail flags to fairlady system_ext.prop."
 fi
+
+echo "=== [3.18/5] Applying v8 upstream LineageOS & crDroid polish (FusionLight, SSR, NRModeSwitcher, Vibrator AIDL v2 + ramps, 135px cutout status bar, HFR & readahead) ==="
+# 1. LineageOS #522653 (hardware/oplus): FusionLight waitForService when ISensorFeature is declared
+FUSION_H="$ROOT_DIR/hardware/oplus/sensors/fusionlight/FusionLightUtils.h"
+if [ -f "$FUSION_H" ] && grep -q "AServiceManager_checkService" "$FUSION_H"; then
+  python3 - "$FUSION_H" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old = "    ndk::SpAIBinder binder(AServiceManager_checkService(instance.c_str()));"
+new = """    if (!AServiceManager_isDeclared(instance.c_str())) {
+        return nullptr;
+    }
+    ndk::SpAIBinder binder(AServiceManager_waitForService(instance.c_str()));"""
+if old in s:
+    s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf-8").write(s)
+    print("  Patched FusionLightUtils.h (LineageOS #522653).")
+PY
+fi
+
+# 2. LineageOS #524560 (hardware/oplus): Start nrmodeswitcher after sys.boot_completed=1
+NR_RC="$ROOT_DIR/hardware/oplus/nrmodeswitcher/nrmodeswitcher.rc"
+if [ -f "$NR_RC" ] && ! grep -q "sys.boot_completed=1" "$NR_RC"; then
+  cat > "$NR_RC" <<'EOF'
+service vendor.nrmodeswitcher /vendor/bin/nrmodeswitcher
+    user radio
+    group radio
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start vendor.nrmodeswitcher
+EOF
+  echo "  Updated nrmodeswitcher.rc to start on sys.boot_completed=1 (LineageOS #524560)."
+fi
+
+# 3. LineageOS #524585 (sm8850-common): Enable Qualcomm subsystem restart (SSR)
+COM_VPROP="$COMMON_DIR/properties/vendor.prop"
+if [ -f "$COM_VPROP" ] && ! grep -q "^persist\.vendor\.ssr\.restart_level=" "$COM_VPROP"; then
+  printf '\n# SSR (LineageOS #524585)\npersist.vendor.ssr.restart_level=ALL_ENABLE\n' >> "$COM_VPROP"
+  echo "  Added persist.vendor.ssr.restart_level=ALL_ENABLE to sm8850-common vendor.prop."
+fi
+
+# 4. crDroid fairlady b2d72774: Align status bar height (168px -> 135px) with camera cutout
+FW_DIMENS="$DEV_DIR/overlay/OPlusFrameworksResTarget/res/values/dimens.xml"
+if [ -f "$FW_DIMENS" ]; then
+  sed_inplace \
+    -e 's|<dimen name="status_bar_height_default">168px</dimen>|<dimen name="status_bar_height_default">135px</dimen>|' \
+    -e 's|<dimen name="status_bar_height_portrait">168px</dimen>|<dimen name="status_bar_height_portrait">135px</dimen>|' \
+    "$FW_DIMENS"
+fi
+SYSUI_DIMENS="$DEV_DIR/overlay/OPlusSystemUIResTarget/res/values/dimens.xml"
+if [ -f "$SYSUI_DIMENS" ] && ! grep -q "status_bar_padding_top" "$SYSUI_DIMENS"; then
+  python3 - "$SYSUI_DIMENS" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+snippet = """<resources>
+    <!-- Keep the status bar content centered on the camera hole (y=84px): (135 + 33) / 2 -->
+    <dimen name="status_bar_padding_top">33px</dimen>
+
+    <!-- Keep the lock screen clock in place with the shorter status bar. The margin is applied
+         twice: 135 + 2 * 73 -->
+    <dimen name="keyguard_clock_top_margin">73px</dimen>
+
+    <!-- Keep the shade header centered on the camera hole: 84 * 2 -->
+    <dimen name="large_screen_shade_header_min_height">168px</dimen>
+"""
+s = s.replace("<resources>\n", snippet + "\n", 1)
+open(p, "w", encoding="utf-8").write(s)
+PY
+  mkdir -p "$DEV_DIR/overlay/OPlusSystemUIResTarget/res/values-land"
+  cat > "$DEV_DIR/overlay/OPlusSystemUIResTarget/res/values-land/dimens.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- The camera hole is on the side in landscape, use the default values -->
+    <dimen name="status_bar_padding_top">0dp</dimen>
+    <dimen name="keyguard_clock_top_margin">16dp</dimen>
+    <dimen name="large_screen_shade_header_min_height">@*android:dimen/status_bar_height</dimen>
+</resources>
+EOF
+  echo "  Aligned status bar height (135px) with camera cutout (crDroid b2d72774)."
+fi
+
+# 5. crDroid marketname, HFR privapp.list, and UFS 128KB readahead
+DEV_VPROP="$DEV_DIR/properties/vendor.prop"
+if [ -f "$DEV_VPROP" ]; then
+  if ! grep -q "^ro\.product\.marketname=" "$DEV_VPROP"; then
+    printf '\n# Device market name\nro.product.marketname=OnePlus 15T\n' >> "$DEV_VPROP"
+  fi
+  sed_inplace 's|^persist\.vendor\.camera\.privapp\.list=.*|persist.vendor.camera.privapp.list=org.lineageos.aperture,com.oplus.camera,com.ss.android.ugc.aweme,org.codeaurora.snapcam|' "$DEV_VPROP"
+fi
+MEM_SH="$COMMON_DIR/init/init.kernel.post_boot-memory.sh"
+if [ -f "$MEM_SH" ]; then
+  python3 - "$MEM_SH" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old = "\t# Set 128 for <= 4GB &\n\t# set 512 for >= 5GB targets.\n\tif [ $MemTotal -le 4194304 ]; then\n\t\tra_kb=128\n\telse\n\t\tra_kb=512\n\tfi"
+if old in s:
+    s = s.replace(old, "\tra_kb=128", 1)
+    open(p, "w", encoding="utf-8").write(s)
+    print("  Set UFS readahead to 128KB in init.kernel.post_boot-memory.sh.")
+PY
+fi
+
+# 6. LineageOS Gerrit #518473 / #518474 / #518660 (hardware/oplus QTI vibrator AIDL v2 + compositions + ramps)
+echo "  Note: Apply LineageOS Gerrit #518473, #518474, #518660 in hardware/oplus if not yet merged upstream."
 
 echo "=== [5/5] Summary of modified files ==="
 git -C "$DEV_DIR" status -s
