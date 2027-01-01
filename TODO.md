@@ -4,19 +4,28 @@
 
 ---
 
-## 🎯 当前待办（整机备份 & 运维 · 共 2 项）
+## 🎯 当前待办（v8 上游跟踪 + 整机备份 & 运维 · 共 4 项）
 
-### 1. 【P1 · 运维避坑备忘】NXP SN220 固定 NFC UID 模块（`nfc_uid_clone`）持久化铁律
+### 1. 【P1 · v8 待合入】上游关键修复与重点盯防仓库
+- [ ] **合入 `LineageOS/android_hardware_oplus` `#522653`（commit `4f345a64`，2026-12-31 17:28 UTC 已合并）**：`sensors: fusionlight: Wait for sensor feature HAL` —— 将 `FusionLightUtils.h` 中获取 lazy HAL `ISensorFeature` 的方式由 `checkService` 改为 `isDeclared` + `waitForService`，根治开机时序或 sensors HAL 重启时永久回退单位校准、暗光下自动亮度随背光漏光来回震荡的问题；`manifests/fairlady.xml` 已指向 `LineageOS/android_hardware_oplus`（`lineage-24.0`），编 v8 前执行 `repo sync hardware/oplus` 即可自动合入。
+- [ ] **v8 发版前例行巡检上游重点盯防仓库**：
+  - `LineageOS/android_hardware_oplus`（`lineage-24.0` — 传感器 FusionLight、触控、Oplus HAL）
+  - `LineageOS/android_device_oneplus_fairlady` & `LineageOS/android_device_oneplus_sm8850-common`（`lineage-24.0` — 15T 与 SM8850 通用修复）
+  - `LineageOS/android_device_oneplus_infiniti`（`lineage-24.0` — 同代 OnePlus 15 借鉴项，需逐项核对 15T 硬件差异）
+  - `LineageOS/android_kernel_oneplus_sm8850` / `devicetrees` / `modules`（`lineage-24.0` — 内核与显示/温控驱动）
+  - `PixelOS-AOSP/android_packages_apps_OplusParts` & `PixelOS-AOSP/android_frameworks_base`（`seventeen-qpr2` — PR `#4` 状态与月度安全补丁）
+
+### 2. 【P1 · 运维避坑备忘】NXP SN220 固定 NFC UID 模块（`nfc_uid_clone`）持久化铁律
 - [x] **已根治随机 `08:xx` 回退并校验重启脚本（2027-01-01 v7 OTA 重启实机验证自动挂载生效）**：
   - **根因**：SN220 的 `LA_NFCID1 (0x33)` 为易失寄存器；写在 `NXP_CORE_CONF` 且设 `NXP_SET_CONFIG_ALWAYS=0x01` + 启动删 `libnfc-nxpConfigState.bin` 会触发 9ms 后二次 `CORE_RESET (20 00 01 00)` 把 UID 清回随机 `08:xx:xx:xx`。
   - **永久生效配置**：改写到 `NXP_CORE_RF_FIELD={ 20, 02, 07, 01, 33, 04, <4字节UID> }`（在 `CORE_RESET` 之后下发且不触发二次 Reset），保持 `NXP_SET_CONFIG_ALWAYS=0x00`，**绝不删除** `libnfc-nxpConfigState.bin`；保留 `skip_mount` + `post-fs-data.sh` 单文件 `mount -o bind` 到 `/vendor/etc/libnfc-nxp.conf`。
   - **日后维护注意**：(1) `nfc_uid_clone` 位于 `/data/adb/modules/`，OTA 保数据升级后自动保留并重新挂载；(2) 修改挂载文件禁止原地 `sed -i`（换 inode 需 `umount` + `chcon` + 重新 `mount -o bind`）；(3) 每次升级底包 `vendor` 固件后，如 `/vendor/etc/libnfc-nxp.conf` 上游有新增字段，可基于新版文件重新应用上述 2 处修改。
 
-### 2. 【P1 · 运维】基于 v7 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v7\`）
+### 3. 【P1 · 运维】基于 v7 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v7\`）
 - [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v7 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
 - [ ] **用户环境与非游戏应用全量流式备份**（排除 9 个大型游戏，直写 `Administrator@192.168.34.136` `D:` 盘，0 占用 Mac 硬盘）：`/data/adb`、`settings_ssaid.xml`、Wi-Fi/蓝牙/短信/联系人/桌面布局、`/sdcard` 及含 25.7 GB 微信在内的全部 64 个非游戏应用（另建议用 Windows PC 微信官方“备份与恢复”额外留一份跨机通用备份）。
 
-### 3. 【运维】GCP 编译机账单、发版规范与预算管理
+### 4. 【运维】GCP 编译机账单、发版规范与预算管理
 - [x] **固定发版上传规范（严禁走家用宽带上行）**：每次编译完 ROM，直接在 **GCP 编译机内通过 `rclone copyto ... gdrive:OnePlus15T-PixelOS17/<zip> --drive-chunk-size 128M`** 机房直传 Google Drive，传完再关停编译机；手机刷机包单独走临时 GCS 高速拉到 Mac 后 USB/无线推送。
 - [ ] **设好 GCP 预算告警**：在 GCP 控制台 **结算 → 预算和提醒** 设置 \$20 / \$50 / \$90 邮件提醒；
 - [ ] **长期不编译时删机归零账单**：确认短期不再编译后，执行 `./scripts/vm_ctl.sh delete` 删除虚拟机与 500GB 磁盘，并核对 `gcloud compute disks list` 无残留磁盘（月费归 \$0）。
