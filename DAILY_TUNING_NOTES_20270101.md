@@ -121,18 +121,28 @@
 - 在 NXP SN220 芯片上，`LA_NFCID1 (0x33)` 属于**易失寄存器**；
 - `NXP_CORE_CONF` 虽然成功写入了目标 UID（回读确认 `40030800013304...`），但因为设了 `NXP_SET_CONFIG_ALWAYS=0x01` 且删了 `libnfc-nxpConfigState.bin`，`NxpHal` 在 **9ms 后** 触发了 RF/Core 配置重应用并下发 **`20 00 01 00` (`CORE_RESET_CMD`)**，瞬间把刚写进去的 `0x33` 清零回 `33 04 08 00 00 00`（芯片随即生成随机 `08:xx:xx:xx`）！
 
-### 永久生效的正确配置 + 3 个工程避坑
-1. **改写到 `NXP_CORE_RF_FIELD`**（它在每次开关 NFC 的 `CORE_RESET` **之后**下发，且绝不触发二次复位）：
+### 永久生效的正确配置 + 4 个工程避坑
+1. **改写到 `NXP_CORE_RF_FIELD`**（它在普通开机路径下于初始复位之后下发）：
    ```ini
    NXP_CORE_RF_FIELD={ 20, 02, 07, 01, 33, 04, <UID_B0>, <UID_B1>, <UID_B2>, <UID_B3> }
    NXP_SET_CONFIG_ALWAYS=0x00
    ```
    并且 `post-fs-data.sh` **绝不要删除 `libnfc-nxpConfigState.bin`**。
-2. **必须 `skip_mount` + 单文件 `mount -o bind`**：避免 `meta-overlayfs` 整分区覆盖（参考 `DAILY_TUNING_NOTES_20261231.md` 微信视频号双份 `libEGL.so` 惨案）。
-3. **坑 A（bind-mount 文件禁直接 `sed -i`）**：`sed -i` 会创建新文件再 `rename` 替换 inode，导致原已 bind-mount 到 `/vendor/etc/libnfc-nxp.conf` 的旧 inode 脱节；修改模块文件后必须 `chmod 0644` + `chcon u:object_r:vendor_configs_file:s0` + `umount` + 重新 `mount -o bind`。
-4. **坑 B（双引号内 `cat << EOF` 提前展开变量）**：通过 `adb shell 'su -c "cat << EOF ..."'` 写脚本时，如果没对 `$SRC`/`$DST` 转义，外层双引号会把变量提前展开为空，导致脚本语法变成 `if [ -f ] && [ -f ]; then mount -o bind`，平时热修看不出来，**一重启就全失效**！写完脚本务必 `cat` 回读并跑 `sh -n` 校验。
+2. **OTA 首次开机仍会退回随机 `08:xx` 的源码根因 & `service.sh` 终极自愈**：
+   - 翻阅 NXP SNxxx HAL 源码 `phNxpNciHal.cc` 发现：`NXP_CORE_RF_FIELD` 在 **第 2060 行**下发，但 **第 2181–2189 行**还有一条兜底判断：
+     ```cpp
+     if (isNxpRFConfigModified() || isNxpConfigModified() || fw_dwnld_flag || setConfigAlways) {
+       phNxpNciHal_send_ext_cmd(sizeof(cmd_reset_nci), cmd_reset_nci); // 20 00 01 00 CORE_RESET
+     }
+     ```
+   - 每次 **OTA 升级切槽后首次开机**，新版 `vendor` 分区时间戳变更导致 `isNxpRFConfigModified() == true`，于是第 2189 行在首启时发一次 `CORE_RESET` 把刚下发的 `0x33` 清回 `08:xx`（同时将新时间戳记入 `libnfc-nxpConfigState.bin`）；之后只需开关一次 NFC，第二轮初始化就不会再进第 2181 行。
+   - **注意**：Android 17 上层 `libnfc-nci`（`android_packages_modules_Nfc`）已移除早期 `NFA_DM_START_UP_CFG`，不能指望写 `libnfc-nci.conf` 覆盖。
+   - **终极解法**：在模块内增加 `service.sh`（`late_start` 阶段执行）：等待 `sys.boot_completed=1` 再延后 8 秒（等 HAL 首轮初始化更新完 `libnfc-nxpConfigState.bin`），若 `dumpsys nfc` 为 `mState=on`，则自动无感执行一次 `svc nfc disable && sleep 2 && svc nfc enable`（若用户本就关闭 NFC 则直接退出），彻底免疫任何 OTA 首启或冷启复位。
+3. **必须 `skip_mount` + 单文件 `mount -o bind`**：避免 `meta-overlayfs` 整分区覆盖（参考 `DAILY_TUNING_NOTES_20261231.md` 微信视频号双份 `libEGL.so` 惨案）。
+4. **坑 A（bind-mount 文件禁直接 `sed -i`）**：`sed -i` 会创建新文件再 `rename` 替换 inode，导致原已 bind-mount 到 `/vendor/etc/libnfc-nxp.conf` 的旧 inode 脱节；修改模块文件后必须 `chmod 0644` + `chcon u:object_r:vendor_configs_file:s0` + `umount` + 重新 `mount -o bind`。
+5. **坑 B（双引号内 `cat << EOF` 提前展开变量）**：通过 `adb shell 'su -c "cat << EOF ..."'` 写脚本时，如果没对 `$SRC`/`$DST` 转义，外层双引号会把变量提前展开为空，导致脚本语法变成 `if [ -f ] && [ -f ]; then mount -o bind`，平时热修看不出来，**一重启就全失效**！写完脚本务必 `cat` 回读并跑 `sh -n` 校验。
 
-*实机结果*：修改并通过 v7 OTA 重启验证，开机自动 bind-mount 成功，第二台 NFC 手机复扫稳稳读出固定目标 UID。
+*实机结果*：v7 OTA 重启验证自动 bind-mount + 手切一次 NFC 恢复固定 UID，随后补齐 `service.sh` 开机自愈脚本并通过 `sh -n` 校验。
 
 ---
 

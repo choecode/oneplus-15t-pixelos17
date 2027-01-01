@@ -16,10 +16,10 @@
   - `PixelOS-AOSP/android_packages_apps_OplusParts` & `PixelOS-AOSP/android_frameworks_base`（`seventeen-qpr2` — PR `#4` 状态与月度安全补丁）
 
 ### 2. 【P1 · 运维避坑备忘】NXP SN220 固定 NFC UID 模块（`nfc_uid_clone`）持久化铁律
-- [x] **已根治随机 `08:xx` 回退并校验重启脚本（2027-01-01 v7 OTA 重启实机验证自动挂载生效）**：
-  - **根因**：SN220 的 `LA_NFCID1 (0x33)` 为易失寄存器；写在 `NXP_CORE_CONF` 且设 `NXP_SET_CONFIG_ALWAYS=0x01` + 启动删 `libnfc-nxpConfigState.bin` 会触发 9ms 后二次 `CORE_RESET (20 00 01 00)` 把 UID 清回随机 `08:xx:xx:xx`。
-  - **永久生效配置**：改写到 `NXP_CORE_RF_FIELD={ 20, 02, 07, 01, 33, 04, <4字节UID> }`（在 `CORE_RESET` 之后下发且不触发二次 Reset），保持 `NXP_SET_CONFIG_ALWAYS=0x00`，**绝不删除** `libnfc-nxpConfigState.bin`；保留 `skip_mount` + `post-fs-data.sh` 单文件 `mount -o bind` 到 `/vendor/etc/libnfc-nxp.conf`。
-  - **日后维护注意**：(1) `nfc_uid_clone` 位于 `/data/adb/modules/`，OTA 保数据升级后自动保留并重新挂载；(2) 修改挂载文件禁止原地 `sed -i`（换 inode 需 `umount` + `chcon` + 重新 `mount -o bind`）；(3) 每次升级底包 `vendor` 固件后，如 `/vendor/etc/libnfc-nxp.conf` 上游有新增字段，可基于新版文件重新应用上述 2 处修改。
+- [x] **已根治随机 `08:xx` 回退并加上 OTA 首启自愈 `service.sh`（2027-01-01 实机验收通过）**：
+  - **根因**：SN220 的 `LA_NFCID1 (0x33)` 为易失寄存器；在 `phNxpNciHal.cc` 中，`NXP_CORE_RF_FIELD` 在第 2060 行下发，而第 2181–2189 行只要遇到 `isNxpRFConfigModified()` / `isNxpConfigModified()` / `fw_dwnld_flag` / `setConfigAlways`（包括每次 OTA 切槽首次开机）就会下发 `CORE_RESET (20 00 01 00)` 把 `0x33` 清回随机 `08:xx:xx:xx`。
+  - **永久生效配置**：写到 `NXP_CORE_RF_FIELD={ 20, 02, 07, 01, 33, 04, <4字节UID> }`，保持 `NXP_SET_CONFIG_ALWAYS=0x00`，**绝不删除** `libnfc-nxpConfigState.bin`；保留 `skip_mount` + `post-fs-data.sh` 单文件 `mount -o bind`；并配套 `service.sh` 在 `sys.boot_completed=1` 后延后 8 秒自动对开启中的 NFC 执行一次 `svc nfc disable && sleep 2 && svc nfc enable` 无感自愈（Android 17 `libnfc-nci` 已移除 `NFA_DM_START_UP_CFG`）。
+  - **日后维护注意**：(1) `nfc_uid_clone` 位于 `/data/adb/modules/`，OTA 保数据升级后自动保留并重新挂载 + 自动自愈；(2) 修改挂载文件禁止原地 `sed -i`（换 inode 需 `umount` + `chcon` + 重新 `mount -o bind`）；(3) 每次升级底包 `vendor` 固件后，如 `/vendor/etc/libnfc-nxp.conf` 上游有新增字段，可基于新版文件重新应用上述 2 处修改。
 
 ### 3. 【P1 · 运维】基于 v7 做整机流式备份到局域网 Windows 备份机（`D:\OnePlus15T_Backup_v7\`）
 - [ ] **底层非系统分区只读备份（~300 MB 压缩）**：`oplusreserve1/2/3/5`、`persist`、`modemst1/2`、`fsg`、`fs_bkup`、`ocdt`、`efisp`、`ompdt`、`qmcs`、`spunvm`、`mdm1oemnvbktmp`、`oplus_sec`、`keymaster`、`secretkeeper`、`vm-persist`、`splash`、`DRIVER` 及当前 v7 `boot`/`init_boot`/`vendor_boot`/`recovery`/`dtbo`/`vbmeta` + `SHA256SUMS.txt`；
