@@ -1,0 +1,135 @@
+{
+  "device": "OnePlus 15T (fairlady / PLZ110, sm8850)",
+  "github_repos": [
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_device_oneplus_fairlady",
+      "branch": "lineage-24.0",
+      "role": "Primary device tree for OnePlus 15T (fairlady)"
+    },
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_device_oneplus_sm8850-common",
+      "branch": "lineage-24.0",
+      "role": "Primary SM8850 common tree"
+    },
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_hardware_oplus",
+      "branch": "lineage-24.0",
+      "role": "Oplus HALs (FusionLight, vibrator, nrmodeswitcher, touch, camera)"
+    },
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_kernel_oneplus_sm8850",
+      "branch": "lineage-24.0",
+      "role": "Linux 6.12 GKI kernel"
+    },
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_kernel_oneplus_sm8850-devicetrees",
+      "branch": "lineage-24.0",
+      "role": "SM8850 / fairlady device trees"
+    },
+    {
+      "group": "LineageOS Official",
+      "repo": "LineageOS/android_kernel_oneplus_sm8850-modules",
+      "branch": "lineage-24.0",
+      "role": "Out-of-tree kernel modules (display, audio, touch, camera)"
+    },
+    {
+      "group": "LineageOS Reference (Check 15T Hardware Diff!)",
+      "repo": "LineageOS/android_device_oneplus_infiniti",
+      "branch": "lineage-24.0",
+      "role": "OnePlus 15 sibling reference ONLY — NEVER copy 816 vibrator, panel, or PLK110 firmware!"
+    },
+    {
+      "group": "crDroid 17.0 (neobuddy89)",
+      "repo": "crdroidandroid/android_device_oneplus_fairlady",
+      "branch": "17.0",
+      "role": "Community 15T polish (cutout, marketname, camera privapp)"
+    },
+    {
+      "group": "crDroid 17.0 (neobuddy89)",
+      "repo": "crdroidandroid/android_device_oneplus_sm8850-common",
+      "branch": "17.0",
+      "role": "Community SM8850 polish (I/O, Dolby, IR, audio)"
+    },
+    {
+      "group": "crDroid 17.0 (neobuddy89)",
+      "repo": "crdroidandroid/android_hardware_oplus",
+      "branch": "17.0",
+      "role": "Community Oplus HAL enhancements"
+    },
+    {
+      "group": "PixelOS Upstream",
+      "repo": "PixelOS-AOSP/android_frameworks_base",
+      "branch": "seventeen-qpr2",
+      "role": "PixelOS 17 QPR2 framework (ImageReader PR #4, PCC permissions, monthly ASB)"
+    },
+    {
+      "group": "PixelOS Upstream",
+      "repo": "PixelOS-AOSP/android_packages_apps_OplusParts",
+      "branch": "seventeen-qpr2",
+      "role": "PixelOS OplusParts settings integration"
+    },
+    {
+      "group": "Community Experimental",
+      "repo": "adi8900/device_oneplus_sm8850-common",
+      "branch": "16.2",
+      "role": "Experimental SM8850 tweaks (Dolby, IR, thermal ideas)"
+    },
+    {
+      "group": "Community Experimental",
+      "repo": "beet-stuffs/device_oneplus_infiniti",
+      "branch": "seventeen",
+      "role": "Experimental OnePlus 15 reference ideas"
+    }
+  ],
+  "gerrit_projects": [
+    "LineageOS/android_device_oneplus_fairlady",
+    "LineageOS/android_device_oneplus_sm8850-common",
+    "LineageOS/android_hardware_oplus",
+    "LineageOS/android_kernel_oneplus_sm8850",
+    "LineageOS/android_kernel_oneplus_sm8850-devicetrees",
+    "LineageOS/android_kernel_oneplus_sm8850-modules"
+  ],
+  "tracked_gerrit_changes": [
+    {
+      "number": 514990,
+      "note": "extract-utils-ext thermal-engine.conf generation (watch to drop local patches/v6/thermal-engine.conf)"
+    },
+    {
+      "number": 523627,
+      "note": "QCOM PAL source audio stack part 1 (high impact, wait until merged & stable)"
+    },
+    {
+      "number": 523629,
+      "note": "QCOM PAL source audio stack part 2 (high impact, wait until merged & stable)"
+    },
+    {
+      "number": 518473,
+      "note": "QTI Vibrator AIDL v2 (already cherry-picked in v8; watch for upstream merge)"
+    },
+    {
+      "number": 518474,
+      "note": "QTI Vibrator COMPOSE_EFFECTS (already cherry-picked in v8; watch for upstream merge)"
+    },
+    {
+      "number": 518660,
+      "note": "QTI Vibrator ramp primitives (already cherry-picked in v8; watch for upstream merge)"
+    },
+    {
+      "number": 524585,
+      "note": "SSR persist.vendor.ssr.restart_level=ALL_ENABLE (already in v8; watch for upstream merge)"
+    },
+    {
+      "number": 524560,
+      "note": "nrmodeswitcher sys.boot_completed=1 (already in v8; watch for upstream merge)"
+    },
+    {
+      "number": 507346,
+      "note": "DT2W + single-tap coexistence (optional candidate)"
+    }
+  ]
+}
